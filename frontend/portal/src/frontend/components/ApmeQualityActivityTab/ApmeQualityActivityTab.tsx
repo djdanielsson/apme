@@ -1,7 +1,7 @@
 /*
  * Copyright Red Hat
  *
- * Repo detail Quality activity — SPA project Activity list/detail (US-007).
+ * Repository scan history and scan details (US-007).
  */
 
 import {
@@ -197,7 +197,7 @@ function ActivityList({
   if (activities.length === 0) {
     return (
       <div style={{ padding: 24, textAlign: "center", opacity: 0.6 }}>
-        No quality activity recorded yet. Run a scan from the Quality tab.
+        No scan history yet. Run a scan from the Quality tab.
       </div>
     );
   }
@@ -569,7 +569,7 @@ function QualityActivityBody({ projectId }: Readonly<{ projectId: string }>) {
             alignItems={{ default: "alignItemsCenter" }}
           >
             <div style={{ fontSize: 18, fontWeight: 600 }}>
-              Quality activity ({activities?.length ?? 0})
+              Scan history ({activities?.length ?? 0})
             </div>
             <EditInDevSpacesButton url={devSpacesUrl} />
           </Flex>

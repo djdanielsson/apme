@@ -146,12 +146,28 @@ describe("DependenciesTab", () => {
     state.dependencies = {
       ansible_core_version: "2.18",
       collections: [
-        { fqcn: "community.general", version: "9.0", source: "specified" },
+        {
+          fqcn: "community.general",
+          version: "9.0",
+          source: "specified",
+          license: "GPL-3.0-or-later",
+          license_status: "open-source",
+        },
         { fqcn: "ansible.posix", version: "1.5", source: "learned" },
       ],
       python_packages: [
-        { name: "requests", version: "1.0" },
-        { name: "safe-package", version: "2.0" },
+        {
+          name: "requests",
+          version: "1.0",
+          license: "Apache-2.0",
+          license_status: "open-source",
+        },
+        {
+          name: "safe-package",
+          version: "2.0",
+          license: "LicenseRef-Acme",
+          license_status: "proprietary",
+        },
       ],
       requirements_files: [],
       dependency_tree: "",
@@ -389,18 +405,52 @@ describe("DependenciesTab", () => {
     });
   });
 
-  it("renders both dependency tables, source labels, and violation summaries", () => {
+  it("renders both dependency tables with licenses and distinct finding labels", () => {
     dependencies();
     mount();
     expect(screen.getByText("Collections (2)")).toBeInTheDocument();
     expect(screen.getByText("Python packages (2)")).toBeInTheDocument();
     expect(screen.getByText("community.general")).toBeInTheDocument();
-    expect(screen.getByText("requests")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "requests" })).toBeInTheDocument();
     expect(screen.getByText("learned")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("columnheader", { name: "License" }),
+    ).toHaveLength(2);
+    expect(screen.getByText("GPL-3.0-or-later")).toBeInTheDocument();
+    expect(screen.getByText("Apache-2.0")).toBeInTheDocument();
+    expect(screen.getByText("Not recorded")).toBeInTheDocument();
+    expect(screen.getByText("LicenseRef-Acme")).toHaveAttribute(
+      "title",
+      "This dependency is not open source. Review its license with legal before use.",
+    );
+    expect(
+      screen.getByRole("columnheader", { name: "Review findings" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "CVEs" }),
+    ).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("button", { name: "quality scan" }), {
       key: "Enter",
     });
     expect(screen.getByTestId("location")).toHaveTextContent("tab=quality");
+  });
+
+  it("shows the recorded Python dependencies as a diagram and as text", async () => {
+    dependencies();
+    const tree = "requests v1.0\n└── certifi v2025.1.31";
+    state.dependencies!.dependency_tree = tree;
+    mount();
+    const diagram = await screen.findByRole("region", {
+      name: "Dependency graph visualization",
+    });
+    expect(diagram.querySelectorAll("path.graph-edge.dependency")).toHaveLength(
+      1,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Text tree" }));
+    expect(
+      screen.getByRole("region", { name: "Recorded dependency tree" })
+        .textContent,
+    ).toBe(tree);
   });
 
   it("opens collection findings using the keyboard and refreshes only after the dialog closes", () => {
@@ -427,7 +477,9 @@ describe("DependenciesTab", () => {
       mockChanged?.();
     });
     expect(state.refreshViolations).toHaveBeenCalledTimes(1);
-    const row = screen.getByText("requests").closest("tr") as HTMLElement;
+    const row = screen
+      .getByRole("cell", { name: "requests" })
+      .closest("tr") as HTMLElement;
     fireEvent.click(within(row).getByRole("button"));
     expect(
       screen.getByRole("dialog", { name: "requests" }),

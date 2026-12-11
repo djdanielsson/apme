@@ -527,11 +527,14 @@ export interface ActivityDetail extends Activity {
   proposals: ActivityProposalSummary[];
 }
 
+type LicenseStatus = "open-source" | "proprietary" | "unknown";
+
 export interface CollectionRef {
   fqcn: string;
   version: string;
   source: string;
   license?: string;
+  license_status?: LicenseStatus;
   supplier?: string;
 }
 
@@ -539,6 +542,7 @@ export interface PythonPackageRef {
   name: string;
   version: string;
   license?: string;
+  license_status?: LicenseStatus;
   supplier?: string;
 }
 

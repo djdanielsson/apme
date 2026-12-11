@@ -420,9 +420,7 @@ describe("APME NFS entry point", () => {
       "href",
       "/self-service/create/templates/default/apme-register-git-repository",
     );
-    fireEvent.click(
-      await screen.findByRole("tab", { name: "Quality activity" }),
-    );
+    fireEvent.click(await screen.findByRole("tab", { name: "Scan history" }));
     expect(await screen.findByText("APME activity: my-repo")).toBeTruthy();
     fireEvent.click(await screen.findByRole("tab", { name: "Dependencies" }));
     expect(await screen.findByText("APME dependencies: my-repo")).toBeTruthy();

@@ -172,11 +172,9 @@ describe("ApmeQualityActivityTab", () => {
     );
   }
 
-  it("lists quality activity rows with sortable headers", async () => {
+  it("lists scan history rows with sortable headers", async () => {
     renderTab();
-    expect(
-      await screen.findByText(/Quality activity \(2\)/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Scan history \(2\)/i)).toBeInTheDocument();
     expect(getActivity).toHaveBeenCalledWith("proj-1");
     expect(screen.getByText("Type")).toBeInTheDocument();
     expect(screen.getByText(/Time/)).toBeInTheDocument();
@@ -206,9 +204,7 @@ describe("ApmeQualityActivityTab", () => {
       "1 findings",
     );
     expect(getActivityDetail).toHaveBeenCalledWith("scan-1");
-    expect(
-      screen.queryByText(/Quality activity detail/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Scan history detail/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Early access preview/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/^Acknowledge$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/\bvia\b/i)).not.toBeInTheDocument();
@@ -217,7 +213,7 @@ describe("ApmeQualityActivityTab", () => {
       screen.getByRole("button", { name: /close activity detail/i }),
     );
     await waitFor(() => {
-      expect(screen.getByText(/Quality activity \(2\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/Scan history \(2\)/i)).toBeInTheDocument();
     });
   });
 

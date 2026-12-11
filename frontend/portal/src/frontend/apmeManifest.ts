@@ -76,13 +76,13 @@ export const apmeManifest: PluginManifest = {
             targetSlot: "entity.detail.tabs",
           },
         },
-        // Entity detail: Quality Activity tab (scan history)
+        // Entity detail: Scan history tab
         {
           id: "apme.quality-assessment.quality-activity-tab",
           kind: "entity-tab",
           surface: "entity-page",
           appliesToContentTypes: [CONTENT_TYPES.PLAYBOOK_REPOSITORY],
-          label: "Quality activity",
+          label: "Scan history",
           order: 15,
           launches: {
             type: "slot",
