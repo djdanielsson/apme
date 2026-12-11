@@ -434,7 +434,7 @@ export function ProposalReviewPanel({
         label: 'Next',
         summary: `${pendingCount} location${
           pendingCount !== 1 ? 's' : ''
-        } still undecided. Accept or Decline each one, then Next unlocks. Accept remaining / Decline remaining only decide currently visible rows — widen filters to reach the rest.`,
+        } still undecided. Accept or decline each one to continue.`,
         onNext: () => onApprove(acceptedIds),
         isDisabled: true,
       };
@@ -777,15 +777,12 @@ export function ProposalReviewPanel({
         {actionable.length > 0 ? (
           pendingCount > 0 ? (
             <>
-              Every location starts undecided. Next stays disabled until you
-              Accept or Decline each one. Decided rows collapse. Accept
-              remaining / Decline remaining only apply to currently visible rows
-              — widen filters to decide the rest, or Clear to reset and expand
-              again.
+              Bulk actions apply to visible undecided locations. Clear resets
+              your decisions.
             </>
           ) : (
             <>
-              All visible fixes are decided. Next to continue with your accepted
+              All fixes are decided. Select Next to continue with your accepted
               changes.
             </>
           )
@@ -837,6 +834,12 @@ export function ProposalReviewPanel({
               showExpandControls: true,
               onAcceptRemaining: acceptRemaining,
               onDeclineRemaining: declineRemaining,
+              acceptRemainingLabel: hasNarrowedFilters
+                ? 'Accept filtered'
+                : undefined,
+              declineRemainingLabel: hasNarrowedFilters
+                ? 'Decline filtered'
+                : undefined,
               pendingCount: visiblePendingIds.length,
               onClearDecisions: clearDecisions,
             }

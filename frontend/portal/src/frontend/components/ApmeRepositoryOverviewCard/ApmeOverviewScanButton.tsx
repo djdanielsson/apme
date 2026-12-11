@@ -1,6 +1,6 @@
 /* Copyright Red Hat. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Typography } from "@material-ui/core";
+import { Button, Flex, Text } from "@backstage/ui";
 import { stringifyEntityRef, type Entity } from "@backstage/catalog-model";
 import { useApiHolder } from "@backstage/core-plugin-api";
 import { usePermission } from "@backstage/plugin-permission-react";
@@ -55,22 +55,21 @@ export function ApmeOverviewScanButton({
   };
 
   return (
-    <Box mt={1}>
+    <Flex direction="column" align="start" gap="2" style={{ marginTop: 8 }}>
       <Button
-        variant="outlined"
-        color="primary"
+        variant="secondary"
         size="small"
-        disabled={status === "starting"}
-        onClick={() => void startScan()}
+        isDisabled={status === "starting"}
+        onPress={() => void startScan()}
       >
         {status === "starting" ? "Starting scan…" : "Start Scan"}
       </Button>
       {status === "failed" && (
-        <Typography role="alert" variant="body2" color="error">
+        <Text role="alert" color="danger">
           Could not confirm that the scan started. Check scan history before
           retrying.
-        </Typography>
+        </Text>
       )}
-    </Box>
+    </Flex>
   );
 }

@@ -8,6 +8,7 @@ export interface OperationProgressPanelProps {
   status: OperationStatus;
   progress: OperationProgress[];
   onCancel: () => void;
+  label?: string;
 }
 
 const STATUS_LABELS: Partial<Record<OperationStatus, string>> = {
@@ -53,6 +54,7 @@ export function OperationProgressPanel({
   status,
   progress,
   onCancel,
+  label: labelOverride,
 }: OperationProgressPanelProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const highWaterRef = useRef(0);
@@ -65,7 +67,7 @@ export function OperationProgressPanel({
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [progress.length]);
 
-  const label = STATUS_LABELS[status] ?? 'Processing...';
+  const label = labelOverride ?? STATUS_LABELS[status] ?? 'Processing...';
 
   let pct: number | undefined;
   if (status === 'complete') {
