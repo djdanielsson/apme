@@ -15,6 +15,7 @@ import { ReviewStepShell } from './ReviewStepShell';
 import { ReviewInventoryRow } from './ReviewInventoryRow';
 import { type WorkflowNextConfig } from './WorkflowNextBar';
 import {
+  bareRuleId,
   SEVERITY_LABELS,
   SEVERITY_ORDER,
   severityClass,
@@ -32,6 +33,7 @@ import {
   proposalNodeTitle,
   proposalsGateKey,
   resolveProposalReviewGate,
+  splitRuleIds,
   type FindingNodeType,
   type ProposalReviewGate,
 } from '../remediation';
@@ -116,6 +118,61 @@ function parseViolationLine(line: string): {
     severity: header.slice(pipeIdx + 1).trim(),
     message,
   };
+}
+
+function renderProposalFindings(
+  proposal: OperationProposal,
+  isAiGate: boolean,
+  onRuleClick: (ruleId: string) => void,
+) {
+  const findings = (proposal.explanation ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map(parseViolationLine);
+  const explainedRules = new Set(
+    findings.flatMap(({ ruleId }) => splitRuleIds(ruleId).map(bareRuleId)),
+  );
+  const remainingRules = isAiGate
+    ? []
+    : splitRuleIds(proposal.rule_id).filter(
+        (ruleId) => !explainedRules.has(bareRuleId(ruleId)),
+      );
+  if (!findings.length && !remainingRules.length) return undefined;
+
+  return (
+    <div className="apme-assess-findings-detail">
+      {findings.map(({ ruleId, severity, message }, i) => {
+        const sev = severity || 'info';
+        return (
+          <div
+            key={`${proposal.id}-desc-${i}`}
+            className="apme-assess-finding-row"
+          >
+            {ruleId && <RuleId ruleId={ruleId} onRuleClick={onRuleClick} />}
+            {(ruleId || severity) && (
+              <Badge
+                size="small"
+                style={{ color: severityColor(severityClass(sev, ruleId)) }}
+              >
+                {severityDisplayLabel(sev, ruleId)}
+              </Badge>
+            )}
+            {!isAiGate && (
+              <Badge size="small" style={{ color: fixColor('auto') }}>
+                Rule-based fix
+              </Badge>
+            )}
+            <span className="apme-assess-finding-msg">{message}</span>
+          </div>
+        );
+      })}
+      {remainingRules.length > 0 && (
+        <div className="apme-assess-finding-row">
+          <RuleId ruleId={remainingRules.join(',')} onRuleClick={onRuleClick} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export interface ProposalDraftUpdate {
@@ -465,8 +522,9 @@ export function ProposalReviewPanel({
   const actionableItems: NodeReviewItem[] = useMemo(
     () =>
       actionable.map((p) => {
+        const findings = renderProposalFindings(p, isAiGate, toggleRuleFilter);
         const hasDetail = !!(
-          p.explanation ||
+          findings ||
           p.diff_hunk ||
           p.before_text ||
           p.after_text ||
@@ -479,7 +537,9 @@ export function ProposalReviewPanel({
           hasDetail,
           meta: (
             <>
-              <RuleId ruleId={p.rule_id} onRuleClick={toggleRuleFilter} />
+              {isAiGate && (
+                <RuleId ruleId={p.rule_id} onRuleClick={toggleRuleFilter} />
+              )}
               <Badge
                 size="small"
                 style={{ color: fixColor(isAiGate ? 'ai' : 'auto') }}
@@ -496,47 +556,7 @@ export function ProposalReviewPanel({
           ),
           detail: (
             <>
-              {p.explanation && (
-                <div className="apme-assess-findings-detail">
-                  {p.explanation
-                    .split('\n')
-                    .filter(Boolean)
-                    .map((line, i) => {
-                      const { ruleId, severity, message } =
-                        parseViolationLine(line);
-                      const sev = severity || 'info';
-                      return (
-                        <div
-                          key={`${p.id}-desc-${i}`}
-                          className="apme-assess-finding-row"
-                        >
-                          {ruleId ? (
-                            <RuleId
-                              ruleId={ruleId}
-                              onRuleClick={toggleRuleFilter}
-                            />
-                          ) : null}
-                          {(ruleId || severity) && (
-                            <Badge
-                              size="small"
-                              style={{ color: severityColor(severityClass(sev, ruleId)) }}
-                            >
-                              {severityDisplayLabel(sev, ruleId)}
-                            </Badge>
-                          )}
-                          {!isAiGate && (
-                            <Badge size="small" style={{ color: fixColor('auto') }}>
-                              Rule-based fix
-                            </Badge>
-                          )}
-                          <span className="apme-assess-finding-msg">
-                            {message}
-                          </span>
-                        </div>
-                      );
-                    })}
-                </div>
-              )}
+              {findings}
               {(p.diff_hunk || p.before_text || p.after_text) && (
                 <div className="apme-proposal-diff">
                   <DiffView
@@ -624,24 +644,29 @@ export function ProposalReviewPanel({
 
   const explanationItems: NodeReviewItem[] = useMemo(
     () =>
-      explanationOnly.map((p) => ({
-        id: p.id,
-        title: proposalNodeTitle(p),
-        hasDetail: !!p.explanation,
-        className: 'apme-proposal-declined',
-        meta: (
-          <>
-            <RuleId ruleId={p.rule_id} />
-            <Badge style={{ color: 'var(--bui-fg-secondary)' }} size="small">
-              No visible diff
-            </Badge>
-          </>
-        ),
-        detail: p.explanation ? (
-          <div className="apme-proposal-explanation">{p.explanation}</div>
-        ) : undefined,
-      })),
-    [explanationOnly],
+      explanationOnly.map((p) => {
+        const detail = isAiGate
+          ? p.explanation && (
+              <div className="apme-proposal-explanation">{p.explanation}</div>
+            )
+          : renderProposalFindings(p, false, toggleRuleFilter);
+        return {
+          id: p.id,
+          title: proposalNodeTitle(p),
+          hasDetail: Boolean(detail),
+          className: 'apme-proposal-declined',
+          meta: (
+            <>
+              {isAiGate && <RuleId ruleId={p.rule_id} />}
+              <Badge style={{ color: 'var(--bui-fg-secondary)' }} size="small">
+                No visible diff
+              </Badge>
+            </>
+          ),
+          detail,
+        };
+      }),
+    [explanationOnly, isAiGate, toggleRuleFilter],
   );
 
   const declinedItems: NodeReviewItem[] = useMemo(
