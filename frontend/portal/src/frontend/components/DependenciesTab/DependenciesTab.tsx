@@ -5,6 +5,8 @@
  */
 
 import {
+  lazy,
+  Suspense,
   useCallback,
   useMemo,
   useRef,
@@ -25,6 +27,7 @@ import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import HelpOutlineIcon from "@material-ui/icons/HelpOutline";
 import RefreshIcon from "@material-ui/icons/Refresh";
 import { useRouteRef } from "@backstage/frontend-plugin-api";
+import { licenseStatusColor } from "@apme/ui-workflow/colors";
 import { useApi } from "@backstage/core-plugin-api";
 import { catalogApiRef } from "@backstage/plugin-catalog-react";
 import { useAsync } from "react-use";
@@ -51,6 +54,37 @@ import { useViolationAcknowledge } from "../../hooks/useViolationAcknowledge";
 import { useApmeColorTokens } from "../../hooks/useApmeColorTokens";
 import { ViolationDetailModal } from "../ViolationDetailModal";
 
+const DependencyDiagram = lazy(() =>
+  import("@apme/ui-workflow/graph").then((module) => ({
+    default: module.DependencyDiagram,
+  })),
+);
+
+function LicenseCell({
+  license,
+  licenseStatus,
+}: {
+  license?: string;
+  licenseStatus?: string;
+}) {
+  const label = license || "Not recorded";
+  const color = licenseStatusColor(licenseStatus);
+  return (
+    <td>
+      {color ? (
+        <span
+          style={{ color, fontWeight: 600 }}
+          title="This dependency is not open source. Review its license with legal before use."
+        >
+          {label}
+        </span>
+      ) : (
+        label
+      )}
+    </td>
+  );
+}
+
 function activateOnKey(e: KeyboardEvent, action: () => void): void {
   if (e.key === "Enter" || e.key === " ") {
     e.preventDefault();
@@ -61,6 +95,7 @@ function activateOnKey(e: KeyboardEvent, action: () => void): void {
 const useStyles = makeStyles((theme) => ({
   root: {
     padding: "24px 0",
+    colorScheme: theme.palette.type,
   },
   sectionTitle: {
     fontSize: 14,
@@ -400,7 +435,8 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
                   <th>FQCN</th>
                   <th>Version</th>
                   <th>Source</th>
-                  <th style={{ textAlign: "right" }}>Violations</th>
+                  <th>License</th>
+                  <th style={{ textAlign: "right" }}>Review findings</th>
                 </tr>
               </thead>
               <tbody>
@@ -453,14 +489,19 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
                           {c.source}
                         </span>
                       </td>
+                      <LicenseCell
+                        license={c.license}
+                        licenseStatus={c.license_status}
+                      />
                       <td style={{ textAlign: "right" }}>
                         {vCount > 0 ? (
                           <button
                             type="button"
+                            aria-label={`View findings for ${c.fqcn}: ${vCount} open`}
                             onClick={() =>
                               setModalTarget({
                                 title: `${c.fqcn} ${c.version}`,
-                                subtitle: `${vCount} violation${vCount !== 1 ? "s" : ""}`,
+                                subtitle: `${vCount} review finding${vCount !== 1 ? "s" : ""}`,
                                 violations: matched,
                               })
                             }
@@ -468,7 +509,7 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
                               activateOnKey(e, () =>
                                 setModalTarget({
                                   title: `${c.fqcn} ${c.version}`,
-                                  subtitle: `${vCount} violation${vCount !== 1 ? "s" : ""}`,
+                                  subtitle: `${vCount} review finding${vCount !== 1 ? "s" : ""}`,
                                   violations: matched,
                                 }),
                               )
@@ -526,7 +567,8 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
               <tr>
                 <th>Package</th>
                 <th>Version</th>
-                <th style={{ textAlign: "right" }}>Violations</th>
+                <th>License</th>
+                <th style={{ textAlign: "right" }}>CVEs</th>
               </tr>
             </thead>
             <tbody>
@@ -565,14 +607,19 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
                         {p.version}
                       </Typography>
                     </td>
+                    <LicenseCell
+                      license={p.license}
+                      licenseStatus={p.license_status}
+                    />
                     <td style={{ textAlign: "right" }}>
                       {vCount > 0 ? (
                         <button
                           type="button"
+                          aria-label={`View CVEs for ${p.name}: ${vCount} open`}
                           onClick={() =>
                             setModalTarget({
                               title: p.name,
-                              subtitle: `${vCount} violation${vCount !== 1 ? "s" : ""}`,
+                              subtitle: `${vCount} CVE${vCount !== 1 ? "s" : ""}`,
                               violations: matched,
                             })
                           }
@@ -580,7 +627,7 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
                             activateOnKey(e, () =>
                               setModalTarget({
                                 title: p.name,
-                                subtitle: `${vCount} violation${vCount !== 1 ? "s" : ""}`,
+                                subtitle: `${vCount} CVE${vCount !== 1 ? "s" : ""}`,
                                 violations: matched,
                               }),
                             )
@@ -621,6 +668,16 @@ export const DependenciesTab = ({ entity }: DependenciesTabProps) => {
           </table>
         )}
       </ApmeOutlinedTableCard>
+
+      <Box mt={3}>
+        <Suspense
+          fallback={
+            <Typography role="status">Loading dependency graph…</Typography>
+          }
+        >
+          <DependencyDiagram dependencies={ctx.dependencies} />
+        </Suspense>
+      </Box>
 
       {modalTarget && (
         <ViolationDetailModal

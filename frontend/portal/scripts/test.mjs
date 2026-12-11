@@ -56,6 +56,10 @@ try {
                 root,
                 "frontend/packages/ui-workflow/src/shared/colors.ts",
             ),
+            "^@apme/ui-workflow/graph$": join(
+                root,
+                "frontend/packages/ui-workflow/src/graph/index.ts",
+            ),
             // Shared source tests cross workspace boundaries. Use the host's
             // React, router and BUI instances for providers and rendered controls.
             ...Object.fromEntries(
