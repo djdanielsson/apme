@@ -1,5 +1,5 @@
 import { withPortalGate } from "./PortalContributionGate";
-import type { Entity } from "@backstage/catalog-model";
+import { stringifyEntityRef, type Entity } from "@backstage/catalog-model";
 import {
   isGitRepositoryEntity,
   isManuallyRegisteredRepository,
@@ -366,9 +366,11 @@ const apmePlugin: FrontendPlugin = createFrontendPlugin({
         loader: async ({ entity, openDetails }) => {
           const [
             { ApmeRepositoryOverviewCard },
+            { ApmeOverviewScanButton },
             { DefaultBranchDevSpacesLink },
           ] = await Promise.all([
             import("./components/ApmeRepositoryOverviewCard/ApmeRepositoryOverviewCard"),
+            import("./components/ApmeRepositoryOverviewCard/ApmeOverviewScanButton"),
             import("./components/EditInDevSpacesButton/EditInDevSpacesButton"),
           ]);
           return compatWrapper(
@@ -379,6 +381,13 @@ const apmePlugin: FrontendPlugin = createFrontendPlugin({
                 onOpenLatestScan={openDetails}
                 navigationDisabled={!openDetails}
               />
+              {openDetails && (
+                <ApmeOverviewScanButton
+                  key={stringifyEntityRef(entity)}
+                  entity={entity}
+                  onScanAccepted={openDetails}
+                />
+              )}
               <DefaultBranchDevSpacesLink entity={entity} />
             </>,
           );

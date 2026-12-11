@@ -89,13 +89,13 @@ export const apmeManifest: PluginManifest = {
             targetSlot: "entity.detail.tabs",
           },
         },
-        // Entity detail: Overview sidebar quality summary card
+        // Entity detail: Overview sidebar scan status card
         {
           id: "apme.quality-assessment.overview-card",
           kind: "overview-slot",
           surface: "entity-page",
           appliesToContentTypes: [CONTENT_TYPES.PLAYBOOK_REPOSITORY],
-          label: "Quality summary",
+          label: "Last Scan Status",
           order: 10,
           launches: {
             type: "slot",
