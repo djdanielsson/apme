@@ -38,11 +38,11 @@ import type { OperationProgress, OperationResult } from '../types/operation';
 import { needsCommitStep, resolveProposalReviewGate } from '../remediation';
 import {
   emptyWorkflowLatch,
+  resolveCurrentWorkflowStep,
   shouldIncludeAiSteps,
   updateWorkflowLatch,
   type WorkflowLatch,
 } from '../remediation/workflowSteps';
-import { AiAppliedPanel } from './AiAppliedPanel';
 import { OperationProgressPanel } from './OperationProgressPanel';
 import {
   ProposalReviewPanel,
@@ -105,7 +105,7 @@ function withStepper(
   state: ProjectOperationState,
   enableAi: boolean,
   body: ReactNode,
-  options: { commitFinished?: boolean; aiApplyFinished?: boolean } = {},
+  options: { commitFinished?: boolean } = {},
 ): ReactNode {
   return (
     <div>
@@ -113,7 +113,6 @@ function withStepper(
         state={state}
         enableAi={enableAi}
         commitFinished={options.commitFinished}
-        aiApplyFinished={options.aiApplyFinished}
       />
       {body}
     </div>
@@ -141,19 +140,16 @@ export function OperationPanel({
   const [escalating, setEscalating] = useState(false);
   const [escalateError, setEscalateError] = useState<string | null>(null);
   const [commitFinished, setCommitFinished] = useState(false);
-  const [aiApplyFinished, setAiApplyFinished] = useState(false);
   const [localPrUrl, setLocalPrUrl] = useState<string | null>(null);
   const latchRef = useRef<WorkflowLatch>(emptyWorkflowLatch());
   const opIdRef = useRef(state?.operation_id);
 
   useEffect(() => {
     setCommitFinished(false);
-    setAiApplyFinished(false);
     setPrError(null);
     setBeginError(null);
     setEscalateError(null);
     setLocalPrUrl(null);
-    latchRef.current = emptyWorkflowLatch();
   }, [state?.operation_id]);
 
   useEffect(() => {
@@ -243,7 +239,7 @@ export function OperationPanel({
     latchRef.current = emptyWorkflowLatch();
   }
   latchRef.current = updateWorkflowLatch(latchRef.current, state, includeAi);
-  const stepperOpts = { commitFinished, aiApplyFinished };
+  const stepperOpts = { commitFinished };
 
   if (shouldShowProposalReview(state)) {
     if (!state.proposals) {
@@ -319,12 +315,17 @@ export function OperationPanel({
       progress: p.progress ?? undefined,
       level: p.level ?? undefined,
     }));
+    const isProcessingAi =
+      status === 'applying' &&
+      resolveCurrentWorkflowStep(state, includeAi, latchRef.current) ===
+        'ai_escalation';
 
     return withStepper(
       state,
       enableAi,
       <OperationProgressPanel
         status={mapStatus(status)}
+        label={isProcessingAi ? 'Processing AI review…' : undefined}
         progress={progressEntries}
         onCancel={handleCancel}
       />,
@@ -403,32 +404,10 @@ export function OperationPanel({
         }
       : null;
 
-    const showAiAppliedAck =
-      status === 'completed' &&
-      includeAi &&
-      !aiApplyFinished &&
-      needsCommitStep(state) &&
-      latchRef.current.seenGate2Review;
-
-    if (showAiAppliedAck) {
-      return withStepper(
-        state,
-        enableAi,
-        <AiAppliedPanel
-          aiAccepted={state.result?.ai_accepted ?? 0}
-          remediatedCount={state.result?.remediated_count ?? 0}
-          onContinue={() => setAiApplyFinished(true)}
-          onDismiss={onDismiss}
-        />,
-        stepperOpts,
-      );
-    }
-
     const showCommit =
       (status === 'completed' || status === 'submitting_pr') &&
       !commitFinished &&
-      needsCommitStep(state) &&
-      (!includeAi || !latchRef.current.seenGate2Review || aiApplyFinished);
+      needsCommitStep(state);
 
     if (showCommit && resultData) {
       return withStepper(

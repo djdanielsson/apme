@@ -5,7 +5,16 @@
  */
 
 import type { ReactNode } from 'react';
-import { Button, Card, CardBody } from '@backstage/ui';
+import {
+  Accordion,
+  AccordionPanel,
+  AccordionTrigger,
+  Button,
+  Card,
+  CardBody,
+  Flex,
+  Text,
+} from '@backstage/ui';
 import { NodeReviewList, type NodeReviewListProps } from './NodeReviewList';
 import { ReviewFilterBar, type ReviewFilterGroup } from './ReviewFilterBar';
 import { WorkflowNextBar, type WorkflowNextConfig } from './WorkflowNextBar';
@@ -14,6 +23,8 @@ export interface ReviewStepShellProps {
   /** Optional; omit when the workflow tracker already names the step. */
   title?: ReactNode;
   description?: ReactNode;
+  /** Put the title, filters and list in a collapsed Backstage accordion. */
+  detailsLabel?: string;
   /** Omit for read-only history (no Next CTA). */
   next?: WorkflowNextConfig;
   onCancel?: () => void;
@@ -33,6 +44,7 @@ export interface ReviewStepShellProps {
 export function ReviewStepShell({
   title,
   description,
+  detailsLabel,
   next,
   onCancel,
   filterGroups = [],
@@ -43,66 +55,77 @@ export function ReviewStepShell({
   afterBody,
 }: ReviewStepShellProps) {
   const hasItems = (list?.items.length ?? 0) > 0;
-  const showHeaderActions = next != null || onCancel != null;
+  const heading =
+    title != null && title !== '' ? <h3 style={{ marginTop: 0 }}>{title}</h3> : null;
+  const cancel = onCancel && (
+    <Button variant="tertiary" onPress={onCancel}>
+      Cancel
+    </Button>
+  );
+  const details = (
+    <>
+      <ReviewFilterBar groups={filterGroups} />
+      {filterAccessory != null && (
+        <div className="apme-review-filter-accessory">{filterAccessory}</div>
+      )}
+      {hasItems && list ? (
+        <NodeReviewList {...list} />
+      ) : (
+        <div style={{ padding: 24, textAlign: 'center', opacity: 0.65 }}>
+          {emptyMessage}
+        </div>
+      )}
+      {children}
+    </>
+  );
 
   return (
     <Card style={{ marginBottom: 16 }}>
       <CardBody>
         <div className="apme-review-step-header">
           <div className="apme-review-step-header__text">
-            {title != null && title !== '' ? (
-              <h3 style={{ marginTop: 0 }}>{title}</h3>
-            ) : null}
+            {!detailsLabel && heading}
             {description != null && description !== '' && (
               <div className="apme-review-step-header__description">
                 {description}
               </div>
             )}
           </div>
-          {showHeaderActions && next != null && (
+          {next && (
             <div className="apme-review-step-header__actions">
               <WorkflowNextBar
                 placement="header"
                 label={next.label}
-                summary={next.summary}
+                summary={detailsLabel ? undefined : next.summary}
                 onNext={next.onNext}
                 isDisabled={next.isDisabled}
                 isLoading={next.isLoading}
-                secondary={
-                  onCancel ? (
-                    <Button variant="tertiary" onPress={onCancel}>
-                      Cancel
-                    </Button>
-                  ) : (
-                    next.secondary
-                  )
-                }
+                secondary={detailsLabel ? undefined : cancel ?? next.secondary}
               />
             </div>
           )}
-          {showHeaderActions && next == null && onCancel && (
-            <div className="apme-review-step-header__actions">
-              <Button variant="tertiary" onPress={onCancel}>
-                Cancel
-              </Button>
-            </div>
+          {!detailsLabel && !next && cancel && (
+            <div className="apme-review-step-header__actions">{cancel}</div>
           )}
         </div>
 
-        <ReviewFilterBar groups={filterGroups} />
-        {filterAccessory != null ? (
-          <div className="apme-review-filter-accessory">{filterAccessory}</div>
-        ) : null}
-
-        {!hasItems ? (
-          <div style={{ padding: 24, textAlign: 'center', opacity: 0.65 }}>
-            {emptyMessage}
-          </div>
-        ) : (
-          list && <NodeReviewList {...list} />
-        )}
-
-        {children}
+        {detailsLabel ? (
+          <Accordion defaultExpanded={false}>
+            <AccordionTrigger title={detailsLabel} />
+            <AccordionPanel>
+              {heading}
+              {(next?.summary || cancel || next?.secondary) && (
+                <Flex align="center" justify="between" gap="2">
+                  {next?.summary && (
+                    <Text color="secondary">{next.summary}</Text>
+                  )}
+                  {cancel ?? next?.secondary}
+                </Flex>
+              )}
+              {details}
+            </AccordionPanel>
+          </Accordion>
+        ) : details}
       </CardBody>
       {afterBody}
     </Card>

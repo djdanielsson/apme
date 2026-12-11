@@ -24,8 +24,6 @@ export interface OperationWorkflowStepperProps {
   state: ProjectOperationState;
   /** User opted into AI for this run (Activity options). */
   enableAi?: boolean;
-  /** Gate 2 apply step acknowledged — advance to Create branch. */
-  aiApplyFinished?: boolean;
   /** Commit step finished / skipped (or PR already exists). */
   commitFinished?: boolean;
 }
@@ -35,7 +33,7 @@ const SPINNING_STEPS = new Set<WorkflowStepId>([
   'apply_findings',
   'tier1_applied',
   'ai_escalation',
-  'ai_applied',
+  'ai_proposals',
   'commit',
 ]);
 
@@ -150,7 +148,6 @@ function badgeContent(
 export function OperationWorkflowStepper({
   state,
   enableAi = false,
-  aiApplyFinished = false,
   commitFinished = false,
 }: OperationWorkflowStepperProps) {
   const includeAi = shouldIncludeAiSteps(enableAi, state);
@@ -170,7 +167,6 @@ export function OperationWorkflowStepper({
     includeAi,
     latchRef.current,
     {
-      aiApplyFinished,
       commitFinished,
     },
   );

@@ -674,6 +674,7 @@ export function AssessFindingsPanel({
       <ReviewStepShell
         title={title}
         description={inventoryDescription}
+        detailsLabel={onRemediate ? 'Findings and filters' : undefined}
         onCancel={onCancel}
         next={
           onRemediate

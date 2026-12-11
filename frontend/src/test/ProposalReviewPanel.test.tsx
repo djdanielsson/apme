@@ -102,6 +102,27 @@ describe("ProposalReviewPanel", () => {
     expect(onApprove).toHaveBeenCalledWith(["t1-0001"]);
   });
 
+  it("accepts only visible undecided proposals when a filter is active", async () => {
+    const user = userEvent.setup();
+    const onApprove = vi.fn();
+    render(
+      <ProposalReviewPanel proposals={nodeProposals} onApprove={onApprove} />,
+    );
+    await user.click(screen.getByRole("button", { name: "L001" }));
+    expect(
+      screen.queryByRole("button", { name: /Accept remaining/i }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Accept filtered (1)" }));
+    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Clear rule filters" }));
+    await user.click(
+      screen.getByRole("button", { name: "Decline remaining (1)" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(onApprove).toHaveBeenCalledWith(["t1-0001"]);
+  });
+
   it("enables Next when Gate 2 has only AI could-not-fix rows", async () => {
     const user = userEvent.setup();
     const onApprove = vi.fn();

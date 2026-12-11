@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 
 export interface WorkflowNextConfig {
   label?: string;
-  summary: string;
+  summary?: string;
   onNext: () => void;
   isLoading?: boolean;
   isDisabled?: boolean;
@@ -54,7 +54,7 @@ export function WorkflowNextBar({
             {label}
           </Button>
         </Flex>
-        <p className="apme-workflow-next-summary">{summary}</p>
+        {summary && <p className="apme-workflow-next-summary">{summary}</p>}
       </Flex>
     </div>
   );
