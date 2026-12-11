@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useApi } from "@backstage/core-plugin-api";
 import { useMemo } from "react";
 import { useAsync } from "react-use";
@@ -456,6 +456,36 @@ describe("APME NFS entry point", () => {
     );
     expect(await screen.findByRole("status")).toBeTruthy();
     expect(execute).toHaveBeenCalledWith("apme.quality.scan", {
+      subject: { entityRef: "component:default/my-repo" },
+    });
+
+    execute.mockClear();
+    execute.mockRejectedValueOnce(new Error("Scan request failed"));
+    fireEvent.click(screen.getByRole("tab", { name: "Dependencies" }));
+    const overview = await screen.findByRole("region", {
+      name: "Last Scan Status",
+    });
+    fireEvent.click(
+      within(overview).getByRole("button", { name: "Start Scan" }),
+    );
+    expect(await within(overview).findByRole("alert")).toHaveTextContent(
+      "Could not confirm that the scan started.",
+    );
+    expect(screen.getByRole("tab", { name: "Dependencies" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    fireEvent.click(
+      within(overview).getByRole("button", { name: "Start Scan" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "Quality" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenLastCalledWith("apme.quality.scan", {
       subject: { entityRef: "component:default/my-repo" },
     });
     expect(contributionRegistry.getManifests()).toEqual(before);

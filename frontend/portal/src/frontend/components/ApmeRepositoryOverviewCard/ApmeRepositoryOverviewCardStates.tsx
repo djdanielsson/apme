@@ -30,6 +30,7 @@ import type { useApmeColorTokens } from "../../hooks/useApmeColorTokens";
 type ApmeColorTokens = ReturnType<typeof useApmeColorTokens>;
 
 const SEV_ORDER = SEVERITY_ORDER;
+const LAST_SCAN_STATUS = "Last Scan Status";
 
 export type CategoryMeta = {
   key: ViolationCategory;
@@ -73,7 +74,7 @@ function QualitySummaryCard({
       role={navigationDisabled ? undefined : "button"}
       tabIndex={navigationDisabled ? undefined : 0}
       aria-disabled={navigationDisabled || undefined}
-      aria-label="Quality summary — view latest scan details"
+      aria-label={`${LAST_SCAN_STATUS} — view latest scan details`}
     >
       {children}
     </Card>
@@ -101,7 +102,7 @@ export function ApmeRepositoryOverviewFindingsUnavailable({
     <Card variant="outlined" className={classes.card}>
       <CardContent>
         <Typography variant="subtitle2" gutterBottom>
-          Quality
+          {LAST_SCAN_STATUS}
         </Typography>
         <Typography variant="body2" color="textSecondary" paragraph>
           Quality findings unavailable. This is not a clean assessment.
@@ -135,11 +136,11 @@ export function ApmeRepositoryOverviewNoScan({
     <Card variant="outlined" className={classes.card}>
       <CardContent>
         <Typography variant="subtitle2" gutterBottom>
-          Quality
+          {LAST_SCAN_STATUS}
         </Typography>
         <Typography variant="body2" color="textSecondary" paragraph>
-          No quality scans yet. Quality scans run on push when the APME workflow
-          is configured, or use Scan to check this repository now.
+          No quality scans yet. Scans run on push when the APME workflow is
+          configured.
         </Typography>
         <Button
           size="small"
@@ -175,7 +176,7 @@ export function ApmeRepositoryOverviewClean({
     >
       <CardContent>
         <Typography variant="subtitle2" gutterBottom>
-          Quality
+          {LAST_SCAN_STATUS}
         </Typography>
         <Typography
           variant="body2"
@@ -246,7 +247,7 @@ export function ApmeRepositoryOverviewViolations({
               color: theme.palette.text.secondary,
             }}
           >
-            Quality
+            {LAST_SCAN_STATUS}
           </Typography>
           <Typography
             component="span"
