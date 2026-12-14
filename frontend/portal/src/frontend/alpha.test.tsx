@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useApi } from "@backstage/core-plugin-api";
 import { scmAuthApiRef } from "@backstage/integration-react";
 import { catalogApiRef } from "@backstage/plugin-catalog-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useAsync } from "react-use";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { compatWrapper } from "@backstage/core-compat-api";
@@ -159,14 +159,19 @@ jest.mock(
       context,
       onOpenQuality,
       navigationDisabled,
+      scanAction,
     }: {
       context: { entity: { metadata: { name: string } } };
       onOpenQuality?: () => void;
       navigationDisabled?: boolean;
+      scanAction?: ReactNode;
     }) => (
-      <button disabled={navigationDisabled} onClick={onOpenQuality}>
-        APME summary: {context.entity.metadata.name}
-      </button>
+      <>
+        <button disabled={navigationDisabled} onClick={onOpenQuality}>
+          APME summary: {context.entity.metadata.name}
+        </button>
+        {scanAction}
+      </>
     ),
   }),
 );

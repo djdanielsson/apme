@@ -55,7 +55,12 @@ export function ApmeOverviewScanButton({
   };
 
   return (
-    <Flex direction="column" align="start" gap="2" style={{ marginTop: 8 }}>
+    <Flex
+      direction="column"
+      align="start"
+      gap="2"
+      style={{ padding: "0 16px 16px" }}
+    >
       <Button
         variant="secondary"
         size="small"

@@ -380,14 +380,16 @@ const apmePlugin: FrontendPlugin = createFrontendPlugin({
                 onOpenQuality={openDetails}
                 onOpenLatestScan={openDetails}
                 navigationDisabled={!openDetails}
+                scanAction={
+                  openDetails && (
+                    <ApmeOverviewScanButton
+                      key={stringifyEntityRef(entity)}
+                      entity={entity}
+                      onScanAccepted={openDetails}
+                    />
+                  )
+                }
               />
-              {openDetails && (
-                <ApmeOverviewScanButton
-                  key={stringifyEntityRef(entity)}
-                  entity={entity}
-                  onScanAccepted={openDetails}
-                />
-              )}
               <DefaultBranchDevSpacesLink entity={entity} />
             </>,
           );

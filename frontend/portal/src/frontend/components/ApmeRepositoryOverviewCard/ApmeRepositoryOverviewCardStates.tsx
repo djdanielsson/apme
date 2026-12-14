@@ -7,7 +7,6 @@
 import {
   Box,
   Button,
-  Card,
   CardContent,
   CircularProgress,
   IconButton,
@@ -39,20 +38,19 @@ export type CategoryMeta = {
 };
 
 type CardClasses = {
-  card: string;
   cardClickable: string;
   categoryRow: string;
   categoryHelp: string;
 };
 
-/** Shared clickable card wrapper — guards click/keyboard with `navigationDisabled`. */
-function QualitySummaryCard({
+/** The summary opens scan details independently of the card's scan action. */
+function QualitySummary({
   classes,
   navigationDisabled,
   onOpen,
   children,
 }: Readonly<{
-  classes: Pick<CardClasses, "card" | "cardClickable">;
+  classes: Pick<CardClasses, "cardClickable">;
   navigationDisabled: boolean;
   onOpen: () => void;
   children: React.ReactNode;
@@ -61,9 +59,8 @@ function QualitySummaryCard({
     if (!navigationDisabled) onOpen();
   };
   return (
-    <Card
-      variant="outlined"
-      className={`${classes.card} ${navigationDisabled ? "" : classes.cardClickable}`}
+    <Box
+      className={navigationDisabled ? undefined : classes.cardClickable}
       onClick={open}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -77,7 +74,7 @@ function QualitySummaryCard({
       aria-label={`${LAST_SCAN_STATUS} — view latest scan details`}
     >
       {children}
-    </Card>
+    </Box>
   );
 }
 
@@ -90,70 +87,62 @@ export function ApmeRepositoryOverviewLoading() {
 }
 
 export function ApmeRepositoryOverviewFindingsUnavailable({
-  classes,
   navigationDisabled,
   onViewDetails,
 }: Readonly<{
-  classes: Pick<CardClasses, "card">;
   navigationDisabled: boolean;
   onViewDetails: () => void;
 }>) {
   return (
-    <Card variant="outlined" className={classes.card}>
-      <CardContent>
-        <Typography variant="subtitle2" gutterBottom>
-          {LAST_SCAN_STATUS}
-        </Typography>
-        <Typography variant="body2" color="textSecondary" paragraph>
-          Quality findings unavailable. This is not a clean assessment.
-        </Typography>
-        <Button
-          size="small"
-          disabled={navigationDisabled}
-          onClick={onViewDetails}
-        >
-          View details
-        </Button>
-      </CardContent>
-    </Card>
+    <CardContent>
+      <Typography variant="subtitle2" gutterBottom>
+        {LAST_SCAN_STATUS}
+      </Typography>
+      <Typography variant="body2" color="textSecondary" paragraph>
+        Quality findings unavailable. This is not a clean assessment.
+      </Typography>
+      <Button
+        size="small"
+        disabled={navigationDisabled}
+        onClick={onViewDetails}
+      >
+        View details
+      </Button>
+    </CardContent>
   );
 }
 
 export function ApmeRepositoryOverviewNoScan({
-  classes,
   navigationDisabled,
   repoUrl,
   onOpenQuality,
   onScan,
 }: Readonly<{
-  classes: Pick<CardClasses, "card">;
   navigationDisabled: boolean;
   repoUrl?: string | null;
   onOpenQuality?: () => void;
   onScan: () => void;
 }>) {
   return (
-    <Card variant="outlined" className={classes.card}>
-      <CardContent>
-        <Typography variant="subtitle2" gutterBottom>
-          {LAST_SCAN_STATUS}
-        </Typography>
-        <Typography variant="body2" color="textSecondary" paragraph>
-          No quality scans yet. Scans run on push when the APME workflow is
-          configured.
-        </Typography>
-        <Button
-          size="small"
-          variant="contained"
-          color="primary"
-          disabled={!repoUrl || navigationDisabled}
-          startIcon={<RefreshIcon />}
-          onClick={onScan}
-        >
-          {onOpenQuality ? "Open Quality" : "Scan"}
-        </Button>
-      </CardContent>
-    </Card>
+    <CardContent>
+      <Typography variant="subtitle2" gutterBottom>
+        {LAST_SCAN_STATUS}
+      </Typography>
+      <Typography variant="body2" color="textSecondary" paragraph>
+        No quality scans yet. Scans run on push when the APME workflow is
+        configured.
+      </Typography>
+      <Button
+        size="small"
+        variant="contained"
+        color="primary"
+        disabled={!repoUrl || navigationDisabled}
+        startIcon={<RefreshIcon />}
+        onClick={onScan}
+      >
+        {onOpenQuality ? "Open Quality" : "Scan"}
+      </Button>
+    </CardContent>
   );
 }
 
@@ -163,13 +152,13 @@ export function ApmeRepositoryOverviewClean({
   colorTokens,
   onOpenLatestScan,
 }: Readonly<{
-  classes: Pick<CardClasses, "card" | "cardClickable">;
+  classes: Pick<CardClasses, "cardClickable">;
   navigationDisabled: boolean;
   colorTokens: ApmeColorTokens;
   onOpenLatestScan: () => void;
 }>) {
   return (
-    <QualitySummaryCard
+    <QualitySummary
       classes={classes}
       navigationDisabled={navigationDisabled}
       onOpen={onOpenLatestScan}
@@ -185,7 +174,7 @@ export function ApmeRepositoryOverviewClean({
           No violations detected on the latest scan.
         </Typography>
       </CardContent>
-    </QualitySummaryCard>
+    </QualitySummary>
   );
 }
 
@@ -226,7 +215,7 @@ export function ApmeRepositoryOverviewViolations({
   };
 
   return (
-    <QualitySummaryCard
+    <QualitySummary
       classes={classes}
       navigationDisabled={navigationDisabled}
       onOpen={onOpenLatestScan}
@@ -425,6 +414,6 @@ export function ApmeRepositoryOverviewViolations({
           );
         })}
       </CardContent>
-    </QualitySummaryCard>
+    </QualitySummary>
   );
 }

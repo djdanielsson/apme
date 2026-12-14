@@ -304,6 +304,26 @@ describe("ApmeRepositoryOverviewCard", () => {
     );
   });
 
+  it("keeps the scan action in the card without opening details when activated", () => {
+    const startScan = jest.fn();
+    const openDetails = jest.fn();
+    renderCard("?tab=overview", {}, {
+      onOpenLatestScan: openDetails,
+      scanAction: <button onClick={startScan}>Start Scan</button>,
+    });
+
+    const summary = screen.getByRole("button", {
+      name: /last scan status — view latest scan details/i,
+    });
+    const action = screen.getByRole("button", { name: "Start Scan" });
+    expect(summary.parentElement).toContainElement(action);
+    expect(summary).not.toContainElement(action);
+    fireEvent.keyDown(action, { key: "Enter" });
+    fireEvent.click(action);
+    expect(startScan).toHaveBeenCalledTimes(1);
+    expect(openDetails).not.toHaveBeenCalled();
+  });
+
   it("navigates to quality activity list when latest_scan id is missing", () => {
     renderCard("?tab=overview", {
       project: project({
@@ -470,7 +490,6 @@ describe("ApmeRepositoryOverviewCardStates", () => {
     const onViewDetails = jest.fn();
     render(
       <ApmeRepositoryOverviewFindingsUnavailable
-        classes={stateClasses}
         navigationDisabled={false}
         onViewDetails={onViewDetails}
       />,
@@ -482,7 +501,6 @@ describe("ApmeRepositoryOverviewCardStates", () => {
   it("disables scan in no-scan state without repo URL", () => {
     render(
       <ApmeRepositoryOverviewNoScan
-        classes={stateClasses}
         navigationDisabled={false}
         repoUrl={null}
         onScan={jest.fn()}
