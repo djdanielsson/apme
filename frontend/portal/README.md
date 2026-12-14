@@ -86,8 +86,10 @@ git -C "$APME_PORTAL_CHECKOUT" apply --check /path/to/apme/dist/portal-adoption.
 
 The patch selects the native frontend feature and both backend modules in the
 source app, updates its composition tests, and removes the obsolete catalog
-compatibility test, workspace globs, and dynamic overlay entries. All catalog UI
-contributions use the Portal SDK blueprints in `src/frontend/alpha.tsx`.
+compatibility test, workspace globs, and dynamic overlay entries. It also
+places **Last Scan Status** above **About** and moves **View in source** into
+**Actions** in the repository overview. All catalog UI contributions use the
+Portal SDK blueprints in `src/frontend/alpha.tsx`.
 For a rehearsal, run `portal-pack-smoke`
 and generate the patch with
 `--version 0.0.0-portal --artifacts dist/portal-packages`. In the isolated
