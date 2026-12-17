@@ -99,7 +99,7 @@ export interface ApmeRepositoryOverviewCardProps {
   context: { entity: Entity };
   /** NFS adapters supply host-owned navigation; legacy callers retain URL navigation. */
   onOpenQuality?: () => void;
-  onOpenLatestScan?: () => void;
+  onOpenLatestScan?: (scanId?: string) => void;
   navigationDisabled?: boolean;
   scanAction?: ReactNode;
 }
@@ -157,15 +157,15 @@ export const ApmeRepositoryOverviewCard = ({
 
   const navigateToLastScan = () => {
     if (navigationDisabled) return;
+    const scanId = ctx.project?.latest_scan?.scan_id;
     if (onOpenLatestScan) {
-      onOpenLatestScan();
+      onOpenLatestScan(scanId);
       return;
     }
     const params = new URLSearchParams(searchParams);
     params.set("tab", "quality-activity");
     params.delete("category");
     params.delete("rule");
-    const scanId = ctx.project?.latest_scan?.scan_id;
     if (scanId) {
       params.set("activity", scanId);
     } else {
@@ -206,7 +206,11 @@ export const ApmeRepositoryOverviewCard = ({
       return (
         <ApmeRepositoryOverviewFindingsUnavailable
           navigationDisabled={navigationDisabled}
-          onViewDetails={navigateToQualityTab}
+          onViewDetails={
+            hasNoQualityScans(ctx.project)
+              ? navigateToQualityTab
+              : navigateToLastScan
+          }
         />
       );
     }

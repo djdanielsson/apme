@@ -1,5 +1,5 @@
 import { withPortalGate } from "./PortalContributionGate";
-import { stringifyEntityRef, type Entity } from "@backstage/catalog-model";
+import type { Entity } from "@backstage/catalog-model";
 import {
   isGitRepositoryEntity,
   isManuallyRegisteredRepository,
@@ -361,34 +361,23 @@ const apmePlugin: FrontendPlugin = createFrontendPlugin({
         capabilityId: capability.id,
         entryPointId: overviewEntry.id,
         attachment: "entity.overview.secondary",
-        detailsEntryPointId: qualityEntry.id,
+        detailsEntryPointId: activityEntry.id,
         ...entityGates,
         loader: async ({ entity, openDetails }) => {
           const [
-            { ApmeRepositoryOverviewCard },
-            { ApmeOverviewScanButton },
+            { NativeApmeRepositoryOverviewCard },
             { DefaultBranchDevSpacesLink },
           ] = await Promise.all([
-            import("./components/ApmeRepositoryOverviewCard/ApmeRepositoryOverviewCard"),
-            import("./components/ApmeRepositoryOverviewCard/ApmeOverviewScanButton"),
+            import("./components/ApmeRepositoryOverviewCard/NativeApmeRepositoryOverviewCard"),
             import("./components/EditInDevSpacesButton/EditInDevSpacesButton"),
           ]);
           return compatWrapper(
             <>
-              <ApmeRepositoryOverviewCard
-                context={{ entity }}
-                onOpenQuality={openDetails}
-                onOpenLatestScan={openDetails}
-                navigationDisabled={!openDetails}
-                scanAction={
-                  openDetails && (
-                    <ApmeOverviewScanButton
-                      key={stringifyEntityRef(entity)}
-                      entity={entity}
-                      onScanAccepted={openDetails}
-                    />
-                  )
-                }
+              <NativeApmeRepositoryOverviewCard
+                entity={entity}
+                qualityTabId={qualityEntry.id}
+                historyTabId={activityEntry.id}
+                openDetails={openDetails}
               />
               <DefaultBranchDevSpacesLink entity={entity} />
             </>,

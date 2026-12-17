@@ -1,6 +1,7 @@
 /* Copyright Red Hat. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useRef, useState } from "react";
-import { Button, Flex, Text } from "@backstage/ui";
+import { Flex, Text } from "@backstage/ui";
+import { Button } from "@material-ui/core";
 import { stringifyEntityRef, type Entity } from "@backstage/catalog-model";
 import { useApiHolder } from "@backstage/core-plugin-api";
 import { usePermission } from "@backstage/plugin-permission-react";
@@ -62,10 +63,11 @@ export function ApmeOverviewScanButton({
       style={{ padding: "0 16px 16px" }}
     >
       <Button
-        variant="secondary"
+        variant="contained"
+        color="primary"
         size="small"
-        isDisabled={status === "starting"}
-        onPress={() => void startScan()}
+        disabled={status === "starting"}
+        onClick={() => void startScan()}
       >
         {status === "starting" ? "Starting scan…" : "Start Scan"}
       </Button>

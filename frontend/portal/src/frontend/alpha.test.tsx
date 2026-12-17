@@ -40,6 +40,11 @@ function ApiProbe() {
   return <div>APME API database: {value?.database}</div>;
 }
 
+function EntityLocationProbe() {
+  const [params] = useSearchParams();
+  return <output data-testid="entity-location">{params.toString()}</output>;
+}
+
 jest.mock("./components/EntityQualityTab", () => ({
   EntityQualityTab: ({
     entity,
@@ -157,17 +162,20 @@ jest.mock(
   () => ({
     ApmeRepositoryOverviewCard: ({
       context,
-      onOpenQuality,
+      onOpenLatestScan,
       navigationDisabled,
       scanAction,
     }: {
       context: { entity: { metadata: { name: string } } };
-      onOpenQuality?: () => void;
+      onOpenLatestScan?: (scanId: string) => void;
       navigationDisabled?: boolean;
       scanAction?: ReactNode;
     }) => (
       <>
-        <button disabled={navigationDisabled} onClick={onOpenQuality}>
+        <button
+          disabled={navigationDisabled}
+          onClick={() => onOpenLatestScan?.("last-scan")}
+        >
           APME summary: {context.entity.metadata.name}
         </button>
         {scanAction}
@@ -373,6 +381,7 @@ describe("APME NFS entry point", () => {
         compatWrapper(
           <>
             <ApiProbe />
+            <EntityLocationProbe />
             <NativeCatalogHeaderActions
               contentType="playbook-repository"
               templatePath={(namespace, name) =>
@@ -444,9 +453,12 @@ describe("APME NFS entry point", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "APME summary: my-repo" }),
     );
-    expect(screen.getByRole("tab", { name: "Quality" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: "Scan history" })).toHaveAttribute(
       "aria-selected",
       "true",
+    );
+    expect(screen.getByTestId("entity-location")).toHaveTextContent(
+      "tab=apme.quality-assessment.quality-activity-tab&activity=last-scan",
     );
     expect(
       await screen.findByRole("link", { name: "Open in Dev Spaces" }),
@@ -487,9 +499,11 @@ describe("APME NFS entry point", () => {
     const overview = await screen.findByRole("region", {
       name: "Last Scan Status",
     });
-    fireEvent.click(
-      within(overview).getByRole("button", { name: "Start Scan" }),
-    );
+    const startScan = within(overview).getByRole("button", {
+      name: "Start Scan",
+    });
+    expect(startScan).toHaveClass("MuiButton-containedPrimary");
+    fireEvent.click(startScan);
     expect(await within(overview).findByRole("alert")).toHaveTextContent(
       "Could not confirm that the scan started.",
     );
@@ -501,9 +515,8 @@ describe("APME NFS entry point", () => {
       within(overview).getByRole("button", { name: "Start Scan" }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "Quality" })).toHaveAttribute(
-        "aria-selected",
-        "true",
+      expect(screen.getByTestId("entity-location")).toHaveTextContent(
+        /^tab=apme\.quality-assessment\.quality-tab$/,
       ),
     );
     expect(execute).toHaveBeenCalledTimes(2);

@@ -81,7 +81,7 @@ describe("ApmeQualityActivityTab", () => {
         session_id: "s1",
         project_path: "/demo",
         source: "portal",
-        created_at: new Date().toISOString(),
+        created_at: "2026-01-02T00:00:00Z",
         scan_type: "check",
         total_violations: 2,
         fixable: 1,
@@ -97,7 +97,7 @@ describe("ApmeQualityActivityTab", () => {
         session_id: "s2",
         project_path: "/demo",
         source: "portal",
-        created_at: new Date().toISOString(),
+        created_at: "2026-01-01T00:00:00Z",
         scan_type: "remediate",
         total_violations: 0,
         fixable: 0,
@@ -200,6 +200,9 @@ describe("ApmeQualityActivityTab", () => {
   it("opens detail via ?activity= and closes with Close", async () => {
     renderTab("/?activity=scan-1");
     await expectActivityDetailLoaded();
+    expect(
+      await screen.findByRole("heading", { name: "Last scan – check" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("assess-findings")).toHaveTextContent(
       "1 findings",
     );
@@ -272,6 +275,9 @@ describe("ApmeQualityActivityTab", () => {
     });
 
     renderTab("/?activity=scan-2");
+    expect(
+      await screen.findByRole("heading", { name: "Past scan – remediate" }),
+    ).toBeInTheDocument();
     expect(
       await screen.findByRole("link", { name: /view pr/i }),
     ).toHaveAttribute(

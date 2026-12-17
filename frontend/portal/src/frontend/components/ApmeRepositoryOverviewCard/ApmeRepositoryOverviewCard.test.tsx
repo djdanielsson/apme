@@ -210,7 +210,7 @@ describe("ApmeRepositoryOverviewCard", () => {
     const open = jest.fn();
     renderCard("?portalFrontend=nfs", {}, { onOpenLatestScan: open });
     fireEvent.click(screen.getByRole("button", { name: /last scan status/i }));
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith("scan-416");
     expect(screen.getByTestId("search-params")).toHaveTextContent(
       "portalFrontend=nfs",
     );
@@ -307,10 +307,14 @@ describe("ApmeRepositoryOverviewCard", () => {
   it("keeps the scan action in the card without opening details when activated", () => {
     const startScan = jest.fn();
     const openDetails = jest.fn();
-    renderCard("?tab=overview", {}, {
-      onOpenLatestScan: openDetails,
-      scanAction: <button onClick={startScan}>Start Scan</button>,
-    });
+    renderCard(
+      "?tab=overview",
+      {},
+      {
+        onOpenLatestScan: openDetails,
+        scanAction: <button onClick={startScan}>Start Scan</button>,
+      },
+    );
 
     const summary = screen.getByRole("button", {
       name: /last scan status — view latest scan details/i,
@@ -417,19 +421,19 @@ describe("ApmeRepositoryOverviewCard", () => {
     expect(screen.getByText(/temporarily unavailable/i)).toBeInTheDocument();
   });
 
-  it("opens Quality from View details when findings are unavailable", () => {
+  it("opens the latest scan from View details when findings are unavailable", () => {
     renderCard("?tab=overview", { violations: [] });
     fireEvent.click(screen.getByRole("button", { name: "View details" }));
     expect(screen.getByTestId("search-params")).toHaveTextContent(
-      "tab=quality",
+      "tab=quality-activity&activity=scan-416",
     );
   });
 
   it("uses host callback for View details when findings are unavailable", () => {
     const open = jest.fn();
-    renderCard("?tab=overview", { violations: [] }, { onOpenQuality: open });
+    renderCard("?tab=overview", { violations: [] }, { onOpenLatestScan: open });
     fireEvent.click(screen.getByRole("button", { name: "View details" }));
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith("scan-416");
   });
 
   it("navigates from violations card via keyboard", () => {
