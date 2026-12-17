@@ -495,7 +495,8 @@ describe("APME NFS entry point", () => {
 
     execute.mockClear();
     execute.mockRejectedValueOnce(new Error("Scan request failed"));
-    fireEvent.click(screen.getByRole("tab", { name: "Dependencies" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Return" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Dependencies" }));
     const overview = await screen.findByRole("region", {
       name: "Last Scan Status",
     });
@@ -522,6 +523,7 @@ describe("APME NFS entry point", () => {
     expect(execute).toHaveBeenCalledTimes(2);
     expect(execute).toHaveBeenLastCalledWith("apme.quality.scan", {
       subject: { entityRef: "component:default/my-repo" },
+      input: { scmToken: "user-scm-token" },
     });
     expect(contributionRegistry.getManifests()).toEqual(before);
     expect(

@@ -4,9 +4,12 @@ import { Flex, Text } from "@backstage/ui";
 import { Button } from "@material-ui/core";
 import { stringifyEntityRef, type Entity } from "@backstage/catalog-model";
 import { useApiHolder } from "@backstage/core-plugin-api";
+import { scmAuthApiRef } from "@backstage/integration-react";
 import { usePermission } from "@backstage/plugin-permission-react";
 import { portalOperationsApiRef } from "@ansible/portal-extension-api";
 import { apmeQualityScanOperation } from "../../../common/operations";
+import { apmeApiRef } from "../../api";
+import { resolveScanScmToken } from "../../utils/resolveScanScmToken";
 
 export function ApmeOverviewScanButton({
   entity,
@@ -15,7 +18,9 @@ export function ApmeOverviewScanButton({
   entity: Entity;
   onScanAccepted: () => void;
 }>) {
-  const operations = useApiHolder().get(portalOperationsApiRef);
+  const holder = useApiHolder();
+  const operations = holder.get(portalOperationsApiRef);
+  const apmeApi = holder.get(apmeApiRef);
   const { allowed, loading } = usePermission({
     permission: apmeQualityScanOperation.permission,
   });
@@ -30,7 +35,7 @@ export function ApmeOverviewScanButton({
     [subjectRef],
   );
 
-  if (!operations || loading || !allowed) return null;
+  if (!operations || !apmeApi || loading || !allowed) return null;
 
   const startScan = async () => {
     if (inFlight.current) return;
@@ -38,8 +43,15 @@ export function ApmeOverviewScanButton({
     inFlight.current = request;
     setStatus("starting");
     try {
+      const scmToken = await resolveScanScmToken(
+        entity,
+        apmeApi,
+        holder.get(scmAuthApiRef),
+      );
+      if (inFlight.current !== request) return;
       await operations.execute(apmeQualityScanOperation.id, {
         subject: { entityRef: subjectRef },
+        ...(scmToken ? { input: { scmToken } } : {}),
       });
     } catch {
       if (inFlight.current === request) {

@@ -23,12 +23,9 @@ import { catalogApiRef } from "@backstage/plugin-catalog-react";
 import { portalOperationsApiRef } from "@ansible/portal-extension-api";
 import { resolveEntityWorkflowReturnPath } from "@ansible/portal-extension-host/alpha";
 import { apmeQualityScanOperation } from "../../../common/operations";
-import {
-  defaultBranchFromEntity,
-  normalizeRepoUrlFromEntity,
-} from "../../../common/repositoryIdentity";
 import { apmeApiRef } from "../../api";
 import { isGitRepositoryEntity } from "../../utils/isGitRepositoryEntity";
+import { resolveScanScmToken } from "../../utils/resolveScanScmToken";
 import { toError } from "../../utils/toError";
 
 type ScanState =
@@ -71,46 +68,7 @@ export function ApmeScanWorkflowPage() {
       if (!isGitRepositoryEntity(entity)) {
         throw new Error("Quality scan requires a Git repository");
       }
-      const manual =
-        entity.metadata.annotations?.["ansible.io/registration-method"] ===
-        "manual";
-      let scmToken: string | undefined;
-      if (manual) {
-        const repoUrl = normalizeRepoUrlFromEntity(entity);
-        if (!repoUrl) {
-          throw new Error("Repository has no source URL");
-        }
-        let hasStoredToken = false;
-        let lookupFailed = false;
-        try {
-          const project = await apmeApi.getProjectByRepoUrl(
-            repoUrl,
-            defaultBranchFromEntity(entity),
-          );
-          hasStoredToken = project?.has_scm_token === true;
-        } catch {
-          lookupFailed = true;
-        }
-        if (!hasStoredToken) {
-          if (scmAuthApi) {
-            const credentials = await scmAuthApi.getCredentials({
-              url: repoUrl,
-            });
-            const token = credentials.token?.trim();
-            if (token) {
-              scmToken = token;
-            } else if (!lookupFailed) {
-              throw new Error(
-                "SCM read access is required to scan this repository",
-              );
-            }
-          } else if (!lookupFailed) {
-            throw new Error(
-              "SCM authentication is unavailable for this repository",
-            );
-          }
-        }
-      }
+      const scmToken = await resolveScanScmToken(entity, apmeApi, scmAuthApi);
       await operations.execute(apmeQualityScanOperation.id, {
         subject: { entityRef },
         ...(scmToken ? { input: { scmToken } } : {}),
