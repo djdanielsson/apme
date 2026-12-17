@@ -253,6 +253,33 @@ export const apmeManifest: PluginManifest = {
       ],
       minimumHostApiVersion: "0.1.0",
     },
+    {
+      id: "apme.scanned-collections",
+      ownerPlugin: "apme",
+      displayName: "Scanned Collections",
+      description:
+        "Collection dependencies and findings from repository scans.",
+      appliesToContentTypes: [CONTENT_TYPES.COLLECTION],
+      entryPoints: [
+        {
+          id: "apme.scanned-collections.catalog-tab",
+          kind: "page-tab",
+          surface: "experience-slot",
+          appliesToContentTypes: [CONTENT_TYPES.COLLECTION],
+          label: "From scans",
+          launches: { type: "slot", targetSlot: "catalog.tabs" },
+        },
+        {
+          id: "apme.scanned-collections.findings-tab",
+          kind: "entity-tab",
+          surface: "entity-page",
+          appliesToContentTypes: [CONTENT_TYPES.COLLECTION],
+          label: "Scan findings",
+          launches: { type: "slot", targetSlot: "entity.detail.tabs" },
+        },
+      ],
+      minimumHostApiVersion: "0.1.0",
+    },
   ],
 
   entitlements: [apmeScanningEntitlement],

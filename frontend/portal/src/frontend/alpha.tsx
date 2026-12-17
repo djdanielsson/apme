@@ -78,6 +78,11 @@ const dependenciesCapability = apmeManifest.capabilities.find(
   (item) => item.id === "apme.dependencies",
 )!;
 const dependenciesEntry = dependenciesCapability.entryPoints[0];
+const scannedCollectionsCapability = apmeManifest.capabilities.find(
+  (item) => item.id === "apme.scanned-collections",
+)!;
+const [scannedCollectionsEntry, collectionFindingsEntry] =
+  scannedCollectionsCapability.entryPoints;
 const lifecycleCapability = apmeManifest.capabilities.find(
   (item) => item.id === "apme.repository-lifecycle",
 )!;
@@ -208,6 +213,51 @@ const apmePlugin: FrontendPlugin = createFrontendPlugin({
       },
     }),
     apmeQualityTab,
+    CatalogTabBlueprint.make({
+      name: "scanned-collections",
+      params: {
+        manifest: apmeManifest,
+        capabilityId: scannedCollectionsCapability.id,
+        entryPointId: scannedCollectionsEntry.id,
+        attachment: "catalog.tabs",
+        supportsRepositoryScope: true,
+        enabledByConfig: portalGates.enabledByConfig,
+        loader: withPortalGate(async ({ entity }) => {
+          const { ScannedCollections } =
+            await import("./components/ScannedCollections/ScannedCollections");
+          return compatWrapper(<ScannedCollections repository={entity} />);
+        }),
+      },
+    }),
+    EntityDetailTabBlueprint.make({
+      name: "collection-scan-findings",
+      params: {
+        manifest: apmeManifest,
+        capabilityId: scannedCollectionsCapability.id,
+        entryPointId: collectionFindingsEntry.id,
+        attachment: "entity.detail.tabs",
+        enabledByConfig: portalGates.enabledByConfig,
+        isApplicable: ({ entity }) =>
+          typeof entity.spec?.collection_full_name === "string" &&
+          typeof entity.spec.collection_version === "string" &&
+          entity.spec.collection_version.trim().length > 0,
+        loader: async ({ entity }) => {
+          const load = withPortalGate(async () => {
+            const { ScannedCollections } =
+              await import("./components/ScannedCollections/ScannedCollections");
+            return compatWrapper(
+              <ScannedCollections
+                collection={{
+                  fqcn: String(entity.spec?.collection_full_name),
+                  version: String(entity.spec?.collection_version),
+                }}
+              />,
+            );
+          });
+          return load();
+        },
+      },
+    }),
     CatalogTableColumnBlueprint.make({
       name: "violations",
       params: {
