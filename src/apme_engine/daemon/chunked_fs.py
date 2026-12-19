@@ -54,7 +54,7 @@ def _load_apmeignore(root: Path) -> list[str]:
         List of glob pattern strings.
     """
     ignore_file = root / ".apmeignore"
-    if not ignore_file.is_file():
+    if ignore_file.is_symlink() or not ignore_file.is_file():
         return []
     patterns: list[str] = []
     try:
@@ -109,12 +109,14 @@ def _should_include(path: Path, root: Path, ignore_patterns: list[str] | None = 
     Returns:
         True if the file should be included, False otherwise.
     """
-    if not path.is_file():
+    if path.is_symlink() or not path.is_file():
         return False
     try:
         if path.stat().st_size > MAX_FILE_SIZE:
             return False
-    except OSError:
+    except (OSError, RuntimeError):
+        return False
+    if not _is_contained_without_symlinks(path, root):
         return False
     try:
         rel = path.relative_to(root)
@@ -156,6 +158,68 @@ class _ScanBundle:
     session_id: str = ""
 
 
+def _has_symlink_component(path: Path) -> bool:
+    """Return True if *path* or any lexical ancestor is a symbolic link.
+
+    Args:
+        path: Path to inspect.
+
+    Returns:
+        True when any path component is a symlink or cannot be inspected.
+    """
+    raw = Path(os.fspath(path))
+    current = Path(raw.anchor) if raw.is_absolute() else Path.cwd()
+    for part in raw.parts:
+        if part in (raw.anchor, ".", ""):
+            continue
+        if part == "..":
+            current = current.parent
+            continue
+        current = current / part
+        try:
+            if current.is_symlink():
+                return True
+        except OSError:
+            return True
+    return False
+
+
+def _is_contained_without_symlinks(path: Path, root: Path) -> bool:
+    """Return whether *path* is lexically under *root* with no symlinks.
+
+    Checks every component below *root* and verifies the resolved target
+    remains inside the resolved root, rejecting both symlink entries and
+    paths whose resolved location escapes the scan root.
+
+    Args:
+        path: Candidate path inside the scan root.
+        root: Scan root directory.
+
+    Returns:
+        True if the path is contained and no component is a symlink.
+    """
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return False
+    if not rel.parts:
+        return False
+    current = root
+    for part in rel.parts:
+        current = current / part
+        try:
+            if current.is_symlink():
+                return False
+        except OSError:
+            return False
+    try:
+        resolved = path.resolve()
+        resolved_root = root.resolve()
+    except (OSError, RuntimeError):
+        return False
+    return resolved == resolved_root or resolved_root in resolved.parents
+
+
 def resolve_common_base(resolved: list[Path]) -> Path:
     """Return the common ancestor directory for pre-resolved targets.
 
@@ -195,16 +259,29 @@ def _resolve_targets(
 
     Raises:
         FileNotFoundError: If a target is missing or spans roots.
+        ValueError: If a target is or contains a symbolic link, or escapes
+            the common scan root.
     """
-    targets: list[Path] = [Path(t).resolve() for t in raw_targets]
-    for original, target in zip(raw_targets, targets, strict=False):
+    targets: list[Path] = []
+    for original in raw_targets:
+        raw = Path(original)
+        if _has_symlink_component(raw):
+            raise ValueError(f"Target is or contains a symlink: {original}")
+        target = raw.resolve()
         if not target.exists():
             raise FileNotFoundError(f"Target does not exist: {original}")
-    return targets, resolve_common_base(targets)
+        targets.append(target)
+    root = resolve_common_base(targets)
+    for original, target in zip(raw_targets, targets, strict=False):
+        if target != root and root not in target.parents:
+            raise ValueError(f"Target escapes scan root via symlink: {original}")
+    return targets, root
 
 
 def _walk_target(target: Path, scope: Path) -> Iterator[tuple[Path, Path]]:
     """Yield ``(path, scope)`` pairs for one target subtree.
+
+    Symlink targets and symlink file/directory entries are skipped.
 
     Args:
         target: Resolved file or directory target.
@@ -213,13 +290,18 @@ def _walk_target(target: Path, scope: Path) -> Iterator[tuple[Path, Path]]:
     Yields:
         tuple[Path, Path]: Candidate path and originating scope.
     """
+    if target.is_symlink():
+        return
     if target.is_file():
         yield target, scope
         return
-    for dirpath, dirnames, filenames in os.walk(target):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+    for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not (Path(dirpath) / d).is_symlink()]
         for name in filenames:
-            yield Path(dirpath) / name, scope
+            candidate = Path(dirpath) / name
+            if candidate.is_symlink():
+                continue
+            yield candidate, scope
 
 
 def _is_excluded(
@@ -323,11 +405,13 @@ def build_scan_bundle(
     files = []
     seen: set[str] = set()
     for path, scope in to_visit:
+        if not _is_contained_without_symlinks(path, root):
+            continue
         if not path.is_file():
             continue
         try:
             resolved_path = path.resolve()
-        except OSError:
+        except (OSError, RuntimeError):
             continue
         if str(resolved_path) in seen:
             continue
@@ -354,7 +438,7 @@ def build_scan_bundle(
             continue
         try:
             content = path.read_bytes()
-        except OSError:
+        except (OSError, RuntimeError):
             continue
         if b"\x00" in content[:8192]:
             continue
