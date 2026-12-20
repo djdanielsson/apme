@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -13,16 +14,8 @@ from typing import cast
 
 import yaml
 
-from .models import YAMLDict, YAMLValue
-from .yaml_utils import FormattedYAML
-
-try:
-    # if `libyaml` is available, use C based loader for performance
-    import _yaml  # type: ignore[import-not-found]  # noqa: F401
-    from yaml import CSafeLoader as Loader
-except Exception:
-    from yaml import SafeLoader as Loader  # type: ignore[assignment]
-import contextlib
+from apme_engine.safe_yaml import BoundedLoader as Loader
+from apme_engine.safe_yaml import safe_load_bounded
 
 from . import logger
 from .awx_utils import (
@@ -31,7 +24,9 @@ from .awx_utils import (
     looks_like_eda_ruleset,
     search_playbooks,
 )
+from .models import YAMLDict, YAMLValue
 from .safe_glob import safe_glob
+from .yaml_utils import FormattedYAML
 
 fqcn_module_name_re = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+(?:\.[a-z0-9_]+)+$")
 module_name_re = re.compile(r"^[a-z0-9_.]+$")
@@ -777,12 +772,12 @@ def _get_body_data(body: str = "", data: YAMLValue | None = None, fpath: str = "
         try:
             with open(fpath) as file:
                 body = file.read()
-                data = yaml.safe_load(body)
+                data = cast(YAMLValue, safe_load_bounded(body))
         except Exception:
             pass
     elif body and not data:
         with contextlib.suppress(Exception):
-            data = yaml.safe_load(body)
+            data = cast(YAMLValue, safe_load_bounded(body))
     return body, data, fpath
 
 
@@ -1277,7 +1272,7 @@ def label_yml_file(
         return "others", name_count, error
 
     try:
-        data = yaml.safe_load(body)
+        data = cast(YAMLValue, safe_load_bounded(body))
     except Exception:
         error = {"type": "YAMLParseError", "detail": traceback.format_exc()}
     if error:
@@ -1628,11 +1623,11 @@ def update_the_yaml_target(file_path: str, line_number_list: list[str], new_cont
         # Join the lines back to a single string
         updated_data = "".join(data_copy)
         # Parse the updated YAML content to ensure it is valid
-        updated_parsed_data = yaml.load(updated_data)
+        updated_parsed_data = safe_load_bounded(updated_data)
         # Write the updated YAML content back to the file
         if updated_parsed_data:
             with open(file_path, "w") as file:
-                yaml.dump(updated_parsed_data, file)
+                yaml.safe_dump(updated_parsed_data, file)
     except Exception as ex:
         logger.warning(
             "YAML LINES: ARI fix update yaml by lines failed for file: '%s', with error: '%s'", file_path, ex

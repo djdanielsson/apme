@@ -71,6 +71,9 @@ logger = logging.getLogger(__name__)
 
 # PE-26: same 50 MiB send/receive limits as scan/driver.py (_GRPC_MAX_MSG).
 _GRPC_MAX_MSG = 50 * 1024 * 1024  # 50 MiB — matches Engine
+_MAX_UPLOAD_FILES = 2000
+_MAX_UPLOAD_FILE_BYTES = 2 * 1024 * 1024
+_MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 
 _STATUS_NAMES: dict[int, str] = {
     0: "SESSION_STATUS_UNSPECIFIED",
@@ -91,11 +94,18 @@ def _sanitize_path(relative_path: str) -> str:
         Sanitized relative path string.
 
     Raises:
-        ValueError: If the path contains ``..`` components or resolves to
-            an empty / directory-only path (e.g. ``"."``).
+        ValueError: If the path is absolute, contains ``..`` components,
+            contains NUL bytes, or resolves to an empty / directory-only path.
     """
-    cleaned = PurePosixPath(relative_path.replace("\\", "/"))
-    parts = [p for p in cleaned.parts if p not in ("/", "\\", ".")]
+    if "\x00" in relative_path:
+        raise ValueError(f"Invalid file path: {relative_path!r}")
+    normalized = relative_path.replace("\\", "/")
+    if len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
+        raise ValueError(f"Path traversal detected: {relative_path!r}")
+    cleaned = PurePosixPath(normalized)
+    if normalized.startswith("/") or cleaned.is_absolute():
+        raise ValueError(f"Path traversal detected: {relative_path!r}")
+    parts = [p for p in cleaned.parts if p != "."]
     if ".." in parts:
         raise ValueError(f"Path traversal detected: {relative_path!r}")
     if not parts:
@@ -188,10 +198,14 @@ async def _collect_uploads(ws: WebSocket, temp_dir: Path) -> dict[str, Any]:
         Options dict from the ``start`` message.
 
     Raises:
-        ValueError: If no files were received before ``files_done``.
+        ValueError: If no files were received before ``files_done`` or upload
+            limits are exceeded.
     """
     options: dict[str, Any] = {}
     files_received = 0
+    file_messages = 0
+    total_bytes = 0
+    root = temp_dir.resolve()
 
     while True:
         msg = await ws.receive_json()
@@ -205,15 +219,35 @@ async def _collect_uploads(ws: WebSocket, temp_dir: Path) -> dict[str, Any]:
             options = raw_options
 
         elif msg_type == "file":
-            safe = _sanitize_path(msg["path"])
+            file_messages += 1
+            if file_messages > _MAX_UPLOAD_FILES:
+                raise ValueError(f"Upload exceeds file limit ({_MAX_UPLOAD_FILES} files)")
+            raw_path = msg.get("path")
+            if not isinstance(raw_path, str):
+                raise ValueError("Invalid file path: expected a string")
+            safe = _sanitize_path(raw_path)
+            raw_content = msg.get("content")
+            if not isinstance(raw_content, str):
+                raise ValueError(f"Invalid base64 content for {safe}")
+            max_encoded = ((_MAX_UPLOAD_FILE_BYTES + 2) // 3) * 4
+            if len(raw_content) > max_encoded:
+                raise ValueError(f"File exceeds per-file size limit: {safe}")
             try:
-                content = base64.b64decode(msg["content"], validate=True)
+                content = base64.b64decode(raw_content, validate=True)
             except Exception:
                 await ws.send_json({"type": "error", "message": f"Invalid base64 content for {safe}"})
                 continue
-            dest = temp_dir / safe
+            if len(content) > _MAX_UPLOAD_FILE_BYTES:
+                raise ValueError(f"File exceeds per-file size limit: {safe}")
+            if total_bytes + len(content) > _MAX_UPLOAD_BYTES:
+                raise ValueError(f"Upload exceeds total size limit ({_MAX_UPLOAD_BYTES} bytes)")
+            dest = (root / safe).resolve()
+            if not dest.is_relative_to(root) or dest == root:
+                await ws.send_json({"type": "error", "message": f"Invalid file path: {safe}"})
+                continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(content)
+            total_bytes += len(content)
             files_received += 1
 
         elif msg_type == "files_done":

@@ -20,6 +20,9 @@ SKIP_FILENAMES = {".travis.yml", ".travis.yaml"}
 
 # Max file size to include (bytes); skip binary-ish or huge files
 MAX_FILE_SIZE = 2 * 1024 * 1024  # 2 MiB
+MAX_BUNDLE_FILES = 50_000
+MAX_BUNDLE_BYTES = 512 * 1024 * 1024  # 512 MiB
+MAX_APMEIGNORE_BYTES = 256 * 1024
 
 # Extensions we care about for Ansible (include these; exclude or skip binary)
 TEXT_EXTENSIONS = {
@@ -54,17 +57,23 @@ def _load_apmeignore(root: Path) -> list[str]:
         List of glob pattern strings.
     """
     ignore_file = root / ".apmeignore"
-    if not ignore_file.is_file():
+    if ignore_file.is_symlink():
         return []
-    patterns: list[str] = []
     try:
-        for line in ignore_file.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if stripped and not stripped.startswith("#"):
-                patterns.append(stripped)
+        resolved_ignore = ignore_file.resolve()
+        if not resolved_ignore.is_relative_to(root.resolve()) or not resolved_ignore.is_file():
+            return []
+        with resolved_ignore.open("rb") as stream:
+            raw = stream.read(MAX_APMEIGNORE_BYTES + 1)
     except OSError:
-        pass
-    return patterns
+        return []
+    if len(raw) > MAX_APMEIGNORE_BYTES:
+        return []
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    return [stripped for line in text.splitlines() if (stripped := line.strip()) and not stripped.startswith("#")]
 
 
 def _matches_ignore(rel_path: str, patterns: list[str]) -> bool:
@@ -109,10 +118,17 @@ def _should_include(path: Path, root: Path, ignore_patterns: list[str] | None = 
     Returns:
         True if the file should be included, False otherwise.
     """
+    if path.is_symlink():
+        return False
     if not path.is_file():
         return False
     try:
-        if path.stat().st_size > MAX_FILE_SIZE:
+        if path.stat(follow_symlinks=False).st_size > MAX_FILE_SIZE:
+            return False
+    except OSError:
+        return False
+    try:
+        if not path.resolve().is_relative_to(root.resolve()):
             return False
     except OSError:
         return False
@@ -217,9 +233,12 @@ def _walk_target(target: Path, scope: Path) -> Iterator[tuple[Path, Path]]:
         yield target, scope
         return
     for dirpath, dirnames, filenames in os.walk(target):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not (Path(dirpath) / d).is_symlink()]
         for name in filenames:
-            yield Path(dirpath) / name, scope
+            candidate = Path(dirpath) / name
+            if candidate.is_symlink():
+                continue
+            yield candidate, scope
 
 
 def _is_excluded(
@@ -286,6 +305,9 @@ def build_scan_bundle(
 
     Returns:
         _ScanBundle with files and options populated.
+
+    Raises:
+        ValueError: If collected files exceed the bundle file-count or byte cap.
     """
     raw_targets: list[str | Path] = [target_path] if isinstance(target_path, (str, Path)) else list(target_path)
     if not raw_targets:
@@ -320,14 +342,18 @@ def build_scan_bundle(
         if scope not in target_scopes:
             target_scopes.append(scope)
 
-    files = []
+    files: list[File] = []
     seen: set[str] = set()
+    total_bytes = 0
+    root_resolved = root.resolve()
     for path, scope in to_visit:
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             continue
         try:
             resolved_path = path.resolve()
         except OSError:
+            continue
+        if not resolved_path.is_relative_to(root_resolved):
             continue
         if str(resolved_path) in seen:
             continue
@@ -358,6 +384,9 @@ def build_scan_bundle(
             continue
         if b"\x00" in content[:8192]:
             continue
+        if len(files) >= MAX_BUNDLE_FILES or total_bytes + len(content) > MAX_BUNDLE_BYTES:
+            raise ValueError("Scan bundle exceeds file count or total size limits")
+        total_bytes += len(content)
         seen.add(str(resolved_path))
         files.append(File(path=rel_str, content=content))
 

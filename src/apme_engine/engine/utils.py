@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 from copy import deepcopy
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import httpx
@@ -125,10 +126,13 @@ def get_role_metadata(path: str) -> dict[str, object] | None:
     if not os.path.exists(path):
         return None
     meta_main_yml_path = os.path.join(path, "meta", "main.yml")
-    meta = None
+    meta: dict[str, object] | None = None
     if os.path.exists(meta_main_yml_path):
         with open(meta_main_yml_path) as file:
-            meta = yaml.safe_load(file)
+            from apme_engine.safe_yaml import safe_load_bounded
+
+            loaded = safe_load_bounded(file)
+            meta = cast(dict[str, object], loaded) if isinstance(loaded, dict) else None
     return meta
 
 
@@ -549,12 +553,90 @@ def summarize_findings_data(
     return output
 
 
+_TRUST_PROJECT_CODE_ENV = "APME_ANSIBLE_TRUST_PROJECT_CODE"
+_MAX_MODULE_SOURCE_BYTES = 2 * 1024 * 1024
+
+
+def _trusts_project_code() -> bool:
+    """Return whether the administrator trusts scanned project code.
+
+    Returns:
+        True when ``APME_ANSIBLE_TRUST_PROJECT_CODE`` enables code loading.
+    """
+    value = os.environ.get(_TRUST_PROJECT_CODE_ENV, "")
+    return value.strip().lower() in {"1", "true", "yes"}
+
+
+def _module_fqcn(module_file_path: str, fqcn_prefix: str) -> str:
+    """Derive the FQCN for one module file path.
+
+    Args:
+        module_file_path: Module Python file path.
+        fqcn_prefix: Collection FQCN prefix.
+
+    Returns:
+        Fully qualified module name, or empty string for package markers.
+    """
+    module_name = os.path.basename(module_file_path)
+    if module_name.endswith(".py"):
+        module_name = module_name[:-3]
+    if module_name == "__init__":
+        return ""
+    return f"{fqcn_prefix}.{module_name}" if fqcn_prefix else module_name
+
+
+def _static_module_spec(module_file_path: str, search_path: str) -> dict[str, object] | None:
+    """Read module documentation statically without executing project code.
+
+    Args:
+        module_file_path: Module file path, absolute or relative to search_path.
+        search_path: Collection search root.
+
+    Returns:
+        Static doc spec, or None when the file is missing, too large, or
+        resolves outside the search root.
+    """
+    if not module_file_path or not search_path:
+        return None
+    try:
+        root = Path(search_path).resolve()
+        candidate = Path(module_file_path)
+        candidates = [candidate] if candidate.is_absolute() else [candidate, root / candidate]
+        resolved: Path | None = None
+        for option in candidates:
+            try:
+                option_resolved = option.resolve()
+            except (OSError, RuntimeError, ValueError):
+                continue
+            if option_resolved.is_relative_to(root) and option_resolved.is_file():
+                resolved = option_resolved
+                break
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if resolved is None:
+        return None
+    try:
+        if resolved.stat().st_size > _MAX_MODULE_SOURCE_BYTES:
+            return None
+    except OSError:
+        return None
+    doc = get_documentation_in_module_file(str(resolved))
+    if not doc:
+        return None
+    return {"doc": doc, "examples": ""}
+
+
 def get_module_specs_by_ansible_doc(
     module_files: list[str] | str,
     fqcn_prefix: str,
     search_path: str,
 ) -> dict[str, dict[str, object]]:
     """Run ansible-doc on module paths and return doc/examples per FQCN.
+
+    Unless ``APME_ANSIBLE_TRUST_PROJECT_CODE`` is enabled, module docs are read
+    statically from files inside *search_path* so untrusted collection code is
+    never imported by ``ansible-doc``. Static mode returns raw ``DOCUMENTATION``
+    without resolving documentation fragments or ``EXAMPLES``.
 
     Args:
         module_files: Single path or list of module file paths.
@@ -570,38 +652,52 @@ def get_module_specs_by_ansible_doc(
     if isinstance(module_files, str):
         module_files = [module_files]
 
+    static_search_path = search_path
     if search_path and fqcn_prefix:
         parent_path_pattern = "/" + fqcn_prefix.replace(".", "/")
         if parent_path_pattern in search_path:
             search_path = search_path.split(parent_path_pattern)[0]
 
+    if not _trusts_project_code():
+        specs: dict[str, dict[str, object]] = {}
+        for module_file_path in module_files:
+            fqcn = _module_fqcn(module_file_path, fqcn_prefix)
+            if not fqcn:
+                continue
+            static_spec = _static_module_spec(module_file_path, static_search_path)
+            if static_spec is not None:
+                specs[fqcn] = static_spec
+        return specs
+
     fqcn_list = []
     for module_file_path in module_files:
-        module_name = os.path.basename(module_file_path)
-        if module_name[-3:] == ".py":
-            module_name = module_name[:-3]
-        if module_name == "__init__":
-            continue
-        fqcn = module_name
-        if fqcn_prefix:
-            fqcn = fqcn_prefix + "." + module_name
-        fqcn_list.append(fqcn)
+        fqcn = _module_fqcn(module_file_path, fqcn_prefix)
+        if fqcn:
+            fqcn_list.append(fqcn)
     if not fqcn_list:
         return {}
     fqcn_list_str = " ".join(fqcn_list)
     _env = os.environ.copy()
     _env["ANSIBLE_COLLECTIONS_PATH"] = search_path
-    proc = subprocess.run(
-        ["ansible-doc", *fqcn_list, "--json"],
-        stdin=subprocess.PIPE,
-        capture_output=True,
-        text=True,
-        env=_env,
-    )
+    try:
+        proc = subprocess.run(
+            ["ansible-doc", *fqcn_list, "--json"],
+            stdin=subprocess.PIPE,
+            capture_output=True,
+            text=True,
+            env=_env,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
     if proc.stderr and not proc.stdout:
         logger.debug(f"error while getting the documentation for modules `{fqcn_list_str}`: {proc.stderr}")
         return {}
-    wrapper_dict = json.loads(proc.stdout)
+    try:
+        wrapper_dict = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return {}
     specs = {}
     for fqcn in wrapper_dict:
         doc_dict = wrapper_dict[fqcn].get("doc", {})

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import stat
 import sys
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -14,6 +18,7 @@ from apme.v1.engine_pb2 import RuleConfig
 from apme_engine.engine.models import ViolationDict
 from apme_engine.fingerprint import canonicalize_rule_id, compute_fingerprint
 from apme_engine.rule_ids import lookup_rule_config
+from apme_engine.safe_yaml import safe_load_bounded
 
 SUPPRESSIONS_YML_PATH = Path(".apme") / "suppressions.yml"
 
@@ -64,13 +69,25 @@ def load_suppressions(project_root: Path) -> list[Suppression]:
     Returns:
         List of Suppression entries, possibly empty.
     """
+    root = project_root.resolve()
     path = project_root / SUPPRESSIONS_YML_PATH
-    if not path.is_file():
+    if path.is_symlink():
+        sys.stderr.write(f"Warning: refusing to read symlinked suppression file {path}\n")
+        return []
+    try:
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            sys.stderr.write(f"Warning: {path} escapes project root\n")
+            return []
+    except (OSError, RuntimeError, ValueError):
+        sys.stderr.write(f"Warning: could not resolve {path}\n")
+        return []
+    if not resolved.is_file():
         return []
 
     try:
-        text = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(text)
+        with resolved.open(encoding="utf-8") as stream:
+            data = safe_load_bounded(stream)
     except OSError as e:
         sys.stderr.write(f"Warning: could not read {path}: {e}\n")
         return []
@@ -255,14 +272,28 @@ def apply_suppressions(
 def write_suppressions(project_root: Path, suppressions: list[Suppression]) -> None:
     """Write suppression entries to ``.apme/suppressions.yml``.
 
-    Creates the ``.apme/`` directory if it does not exist.
+    Creates the ``.apme/`` directory if it does not exist. Refuses symlinked
+    paths that would write outside *project_root*.
 
     Args:
         project_root: Resolved project root path.
         suppressions: List of suppression entries to write.
+
+    Raises:
+        ValueError: If the destination directory or file escapes the project
+            root or is a symlink.
     """
-    path = project_root / SUPPRESSIONS_YML_PATH
-    path.parent.mkdir(parents=True, exist_ok=True)
+    root = project_root.resolve()
+    directory = root / ".apme"
+    if directory.is_symlink():
+        raise ValueError(f"Refusing to write suppressions through symlinked directory: {directory}")
+    directory.mkdir(parents=True, exist_ok=True)
+    resolved_directory = directory.resolve()
+    if not resolved_directory.is_relative_to(root):
+        raise ValueError(f"Suppressions directory escapes project root: {directory}")
+    path = resolved_directory / "suppressions.yml"
+    if path.is_symlink():
+        raise ValueError(f"Refusing to write symlinked suppression file: {path}")
 
     entries: list[dict[str, str]] = []
     for s in suppressions:
@@ -283,5 +314,17 @@ def write_suppressions(project_root: Path, suppressions: list[Suppression]) -> N
         "suppressions": entries,
     }
 
-    with path.open("w", encoding="utf-8") as f:
-        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+    existing_mode: int | None = None
+    with contextlib.suppress(OSError):
+        if path.exists():
+            existing_mode = stat.S_IMODE(path.stat().st_mode)
+    fd, tmp_name = tempfile.mkstemp(prefix=".suppressions-", suffix=".tmp", dir=resolved_directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        os.chmod(tmp_name, existing_mode if existing_mode is not None else 0o644)
+        os.replace(tmp_name, path)
+    except Exception as exc:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise ValueError(f"Failed to write suppressions: {exc}") from exc

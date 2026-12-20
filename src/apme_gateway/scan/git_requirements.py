@@ -13,6 +13,7 @@ import yaml
 
 from apme.v1.common_pb2 import File
 from apme_engine.git_requirements import REQUIREMENTS_PATHS, git_entries
+from apme_engine.safe_yaml import safe_load_bounded
 from apme_gateway.config import GatewayConfig
 from apme_gateway.db import get_session
 from apme_gateway.db.models import GitRequirementsSettings, Project
@@ -125,7 +126,7 @@ def _read_declarations(root: Path) -> list[tuple[str, dict[str, object]]]:
         try:
             if path.stat().st_size > 2 * 1024 * 1024:
                 continue
-            data = yaml.safe_load(path.read_text())
+            data = safe_load_bounded(path.read_text())
         except (OSError, UnicodeDecodeError, yaml.YAMLError):
             continue
         declarations.extend(git_entries(data, roles_file=name.startswith("roles/") or isinstance(data, list)))
@@ -178,7 +179,10 @@ def _collect_files(
                 raise ValueError("Git collection metadata (galaxy.yml or MANIFEST.json) not found")
             if galaxy.stat().st_size > 2 * 1024 * 1024:
                 raise RuntimeError("Git requirement metadata exceeds 2 MiB")
-            metadata = yaml.safe_load(galaxy.read_text())
+            try:
+                metadata = safe_load_bounded(galaxy.read_text())
+            except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+                raise ValueError("Invalid Git collection metadata") from exc
         if not isinstance(metadata, dict) or not metadata.get("namespace") or not metadata.get("name"):
             raise ValueError("Git collection metadata must include namespace and name")
         namespace, name = metadata["namespace"], metadata["name"]

@@ -11,18 +11,12 @@ from typing import cast
 
 import yaml
 
-try:
-    # if `libyaml` is available, use C based loader for performance
-    import _yaml  # type: ignore[import-not-found]  # noqa: F401
-    from yaml import CSafeLoader as Loader
-except Exception:
-    from yaml import SafeLoader as Loader  # type: ignore[assignment]
-
-
 from apme_engine.graph.argument_specs import (
     extract_argument_specs_from_standalone_yaml,
     get_argument_specs_from_metadata,
 )
+from apme_engine.safe_yaml import BoundedLoader as Loader
+from apme_engine.safe_yaml import safe_load_bounded
 
 from . import logger
 from .awx_utils import could_be_playbook, search_playbooks
@@ -449,7 +443,7 @@ def load_file(
             encrypted = True
 
         try:
-            data = yaml.safe_load(body)
+            data = safe_load_bounded(body)
             data_str = json.dumps(data, separators=(",", ":"), default=str)
         except Exception as e:
             # the body is possibly not a YAML document (e.g. a template);
@@ -2321,11 +2315,20 @@ def load_collection(
     if isinstance(colObj.metadata, dict):
         ci = colObj.metadata.get("collection_info", {})
         license_filename = ci.get("license_file", None) if isinstance(ci, dict) else None
-        if license_filename and isinstance(license_filename, str):
-            license_filepath = os.path.join(fullpath, license_filename)
-            if os.path.exists(license_filepath):
-                with open(license_filepath) as file:
-                    contents = file.read()
+        if license_filename and isinstance(license_filename, str) and not os.path.isabs(license_filename):
+            license_root = os.path.realpath(fullpath)
+            try:
+                license_filepath = os.path.realpath(os.path.join(license_root, license_filename))
+                contained = os.path.commonpath([license_root, license_filepath]) == license_root
+            except (OSError, ValueError):
+                contained = False
+            if contained and os.path.isfile(license_filepath):
+                try:
+                    with open(license_filepath, encoding="utf-8", errors="replace") as file:
+                        contents = file.read(64 * 1024)
+                except OSError:
+                    contents = ""
+                if contents:
                     lines = contents.splitlines()
                     if len(lines) > 10:
                         contents = "\n".join(lines[:10])

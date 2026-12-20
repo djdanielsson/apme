@@ -9,6 +9,7 @@ import yaml
 
 from apme.v1.engine_pb2 import RuleConfig
 from apme_engine.graph.severity import severity_from_label, severity_to_proto
+from apme_engine.safe_yaml import safe_load_bounded
 
 RULES_YML_PATH = Path(".apme") / "rules.yml"
 
@@ -82,14 +83,25 @@ def load_rule_configs_from_project(project_root: Path) -> list[RuleConfig]:
     Returns:
         List of ``RuleConfig`` messages, possibly empty.
     """
+    root = project_root.resolve()
     path = project_root / RULES_YML_PATH
+    if path.is_symlink():
+        sys.stderr.write(f"Warning: refusing to read symlinked rule config {path}\n")
+        return []
+    try:
+        if not path.resolve().is_relative_to(root):
+            sys.stderr.write(f"Warning: {path} escapes project root, ignoring rule configs\n")
+            return []
+    except (OSError, RuntimeError, ValueError):
+        sys.stderr.write(f"Warning: could not resolve {path}, ignoring rule configs\n")
+        return []
     if not path.is_file():
         return []
 
     try:
-        text = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(text)
-    except OSError as e:
+        with path.open(encoding="utf-8") as stream:
+            data = safe_load_bounded(stream)
+    except (OSError, UnicodeDecodeError) as e:
         sys.stderr.write(f"Warning: could not read {path}: {e}\n")
         return []
     except yaml.YAMLError as e:

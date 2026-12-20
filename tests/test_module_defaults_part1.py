@@ -121,6 +121,45 @@ def runtime_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
+def test_untrusted_argspec_skips_third_party_module_import(
+    runtime_venv: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Third-party module code is skipped unless trust is explicitly enabled.
+
+    Args:
+        runtime_venv: Installed Ansible environment with synthetic collections.
+        tmp_path: Temporary directory for the import marker.
+        monkeypatch: Pytest environment fixture.
+    """
+    from apme_engine.validators.ansible.rules import L058_argspec_doc, L059_argspec_mock
+
+    site = runtime_venv / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+    collection = site / "ansible_collections" / "acme" / "boom"
+    modules = collection / "plugins" / "modules"
+    modules.mkdir(parents=True)
+    (collection / "MANIFEST.json").write_text(
+        json.dumps({"collection_info": {"namespace": "acme", "name": "boom", "version": "1.0.0"}})
+    )
+    marker = tmp_path / "imported"
+    (modules / "boom.py").write_text(
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).touch()\n"
+        'DOCUMENTATION = """\nmodule: boom\noptions:\n  name:\n    type: str\n"""\n'
+    )
+    monkeypatch.delenv("APME_ANSIBLE_TRUST_PROJECT_CODE", raising=False)
+
+    assert L058_argspec_doc._fetch_specs(["acme.boom.boom"], runtime_venv) == {}
+    assert L059_argspec_mock._fetch_specs(["acme.boom.boom"], runtime_venv) == {}
+    assert not marker.exists()
+
+    L059_argspec_mock._fetch_specs(
+        ["acme.boom.boom"], runtime_venv, env_extra={"APME_ANSIBLE_TRUST_PROJECT_CODE": "true"}
+    )
+    assert marker.exists()
+
+
 @pytest.mark.parametrize("manager", [["auto"], ["auto", "invalid-manager"], {"invalid-manager": True}])  # type: ignore[untyped-decorator]
 def test_list_valued_defaults_validate_each_documented_choice(runtime_venv: Path, manager: object) -> None:
     """Real package_facts metadata includes list arguments and mapping-form choices.

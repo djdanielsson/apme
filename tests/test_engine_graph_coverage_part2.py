@@ -661,10 +661,15 @@ class TestUtilsExtra:
         assert get_module_specs_by_ansible_doc([], "ns", "/tmp") == {}
         assert get_module_specs_by_ansible_doc("__init__.py", "ns", "/tmp") == {}
 
-    def test_get_module_specs_str_and_prefix(self) -> None:
-        """String input and prefix stripping covered with mocked subprocess."""
+    def test_get_module_specs_str_and_prefix(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """String input and prefix stripping covered with mocked subprocess.
+
+        Args:
+            monkeypatch: Pytest environment fixture.
+        """
         from apme_engine.engine.utils import get_module_specs_by_ansible_doc
 
+        monkeypatch.setenv("APME_ANSIBLE_TRUST_PROJECT_CODE", "true")
         proc = MagicMock()
         proc.stderr = ""
         proc.stdout = json.dumps({"ns.m": {"doc": {"options": {}}, "examples": "ex"}})
@@ -672,10 +677,15 @@ class TestUtilsExtra:
             out = get_module_specs_by_ansible_doc("m.py", "ns", "/x/ns/col")
             assert "ns.m" in out
 
-    def test_get_module_specs_stderr_no_stdout(self) -> None:
-        """Stderr without stdout returns empty."""
+    def test_get_module_specs_stderr_no_stdout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Stderr without stdout returns empty.
+
+        Args:
+            monkeypatch: Pytest environment fixture.
+        """
         from apme_engine.engine.utils import get_module_specs_by_ansible_doc
 
+        monkeypatch.setenv("APME_ANSIBLE_TRUST_PROJECT_CODE", "true")
         proc = MagicMock()
         proc.stderr = "err"
         proc.stdout = ""

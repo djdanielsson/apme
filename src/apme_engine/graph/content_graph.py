@@ -4757,8 +4757,10 @@ def _parse_yaml_for_update(yaml_text: str) -> dict[str, object] | None:
     """
     import yaml  # noqa: PLC0415
 
+    from apme_engine.safe_yaml import safe_load_bounded  # noqa: PLC0415
+
     try:
-        data = yaml.safe_load(yaml_text)
+        data = safe_load_bounded(yaml_text)
     except yaml.YAMLError:
         return None
 

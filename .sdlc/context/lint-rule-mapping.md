@@ -113,8 +113,10 @@ These rules require an Ansible runtime (pre-built venv with ansible-core). They 
 
 | Rule | Method | Characteristics |
 |------|--------|-----------------|
-| L058 | Parses the module's `DOCUMENTATION` string | Safe (no code execution), fast, but may drift from actual argument_spec |
+| L058 | Parses the module's `DOCUMENTATION` string | Does not import the target module, fast, but may drift from actual argument_spec |
 | L059 | Patches `AnsibleModule.__init__` and calls `module.main()` to capture the real argument_spec | Checks `mutually_exclusive` and `required_together`; it does not enforce `required_if` or `required_one_of`, and imports module code |
+
+By default both rules inspect only `ansible-core` built-in modules in an isolated subprocess environment. Third-party collection and project modules are skipped unless `APME_ANSIBLE_TRUST_PROJECT_CODE=true` is set for trusted content.
 
 Both can run simultaneously; each has a unique rule ID so users can enable/disable independently.
 

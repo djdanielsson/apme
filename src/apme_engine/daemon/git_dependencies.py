@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from apme_engine.daemon.engine_upload import _hash_upload_files, validate_dependency_path
+from apme_engine.safe_yaml import safe_load_bounded
 from apme_engine.venv_manager.session import _venv_site_packages
 from apme_engine.venv_manager.venv_collections import LocalCollectionWheel
 from galaxy_proxy.converter import collection_to_wheel
@@ -33,9 +34,9 @@ def _build_git_wheel(fqcn: str, contents: dict[str, bytes]) -> LocalCollectionWh
         else:
             if "galaxy.yml" not in contents and "galaxy.yaml" in contents:
                 contents["galaxy.yml"] = contents.pop("galaxy.yaml")
-            metadata = yaml.safe_load(contents["galaxy.yml"])
+            metadata = safe_load_bounded(contents["galaxy.yml"])
         if "meta/runtime.yml" in contents:
-            runtime = yaml.safe_load(contents["meta/runtime.yml"])
+            runtime = safe_load_bounded(contents["meta/runtime.yml"])
             if runtime is not None and not isinstance(runtime, dict):
                 raise ValueError("Collection runtime metadata must be a mapping")
             if isinstance(metadata, dict) and runtime is not None and "requires_ansible" in runtime:

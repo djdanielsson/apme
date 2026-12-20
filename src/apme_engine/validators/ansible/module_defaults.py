@@ -19,6 +19,8 @@ from ansible.module_utils.common.validation import (
 )
 from ansible.module_utils.parsing.convert_bool import BOOLEANS_FALSE, BOOLEANS_TRUE
 
+from apme_engine.validators.ansible.rules.M001_M004_introspect import _PROJECT_PLUGIN_PATH_ENV
+
 _MAX_CONTEXTS = 64
 _MAX_LAYERS = 256
 _MAX_REQUESTS = 4096
@@ -301,14 +303,8 @@ def _resolve(requests: list[dict[str, object]], venv_root: Path, env_extra: dict
     if len(payload.encode("utf-8")) > _MAX_INPUT_BYTES:
         return None
     env = {**os.environ, **(env_extra or {})}
-    for key in (
-        "PYTHONPATH",
-        "ANSIBLE_COLLECTIONS_PATH",
-        "ANSIBLE_COLLECTIONS_PATHS",
-        "ANSIBLE_LIBRARY",
-        "ANSIBLE_ACTION_PLUGINS",
-        "ANSIBLE_COLLECTIONS_SCAN_SYS_PATH",
-    ):
+    env.pop("PYTHONPATH", None)
+    for key in _PROJECT_PLUGIN_PATH_ENV:
         env.pop(key, None)
     try:
         with tempfile.TemporaryDirectory(prefix="apme-module-defaults-") as directory:

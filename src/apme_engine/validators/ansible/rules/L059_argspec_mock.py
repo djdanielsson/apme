@@ -1,15 +1,18 @@
 """L059: Argspec validation (mock/patch-based).
 
-Loads the actual module code, patches AnsibleModule.__init__ to capture
-the real argument_spec, then validates user args against it. More accurate
-than docstring (L058) for mutually_exclusive and required_together groups;
-it does not enforce required_if or required_one_of and imports module code.
+By default imports ansible-core built-in module code only; third-party collection
+and project modules are skipped unless APME_ANSIBLE_TRUST_PROJECT_CODE is enabled.
+When trusted, patches AnsibleModule.__init__ to capture the real argument_spec, then
+validates user args against it. More accurate than docstring (L058) for
+mutually_exclusive and required_together groups; it does not enforce required_if or
+required_one_of and imports module code.
 """
 
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import textwrap
 from pathlib import Path
 from typing import cast
@@ -22,6 +25,10 @@ from apme_engine.validators.ansible.module_defaults import (
     may_omit_argument,
     resolve_module_defaults,
 )
+from apme_engine.validators.ansible.rules.M001_M004_introspect import (
+    _PROJECT_PLUGIN_PATH_ENV,
+    _trusts_project_code,
+)
 
 RULE_ID = "L059"
 
@@ -30,16 +37,25 @@ import json, sys, importlib, importlib.util, os
 
 data = json.loads(sys.stdin.read())
 module_names = data.get("modules", [])
+trust_project_code = bool(data.get("trust_project_code"))
 
 class _CapturedSpec(Exception):
     pass
 
 specs = {}
 try:
+    import ansible
     from ansible.plugins.loader import init_plugin_loader, module_loader
     from unittest.mock import patch
 
     init_plugin_loader()
+
+    def _is_builtin_module(path):
+        if trust_project_code:
+            return True
+        ansible_root = os.path.realpath(os.path.dirname(ansible.__file__))
+        resolved = os.path.realpath(path)
+        return resolved == ansible_root or resolved.startswith(ansible_root + os.sep)
 
     for name in module_names:
         try:
@@ -48,6 +64,8 @@ try:
                 continue
             mod_path = ctx.plugin_resolved_path
             if not mod_path or mod_path.endswith(".ps1"):
+                continue
+            if not _is_builtin_module(mod_path):
                 continue
 
             spec = importlib.util.spec_from_file_location(f"_argcheck_{name}", mod_path)
@@ -334,13 +352,14 @@ def run(
 
     venv_str = str(venv_root)
     all_modules = list(task_modules.keys())
-    cached_specs, uncached = plugin_cache.partition("mockspec", venv_str, all_modules)
+    cache_context = "trusted" if _trusts_project_code(env_extra) else "untrusted"
+    cached_specs, uncached = plugin_cache.partition("mockspec", venv_str, all_modules, introspect_context=cache_context)
     all_specs: dict[str, object] = dict(cached_specs)
 
     if uncached:
         fresh_specs = _fetch_specs(uncached, venv_root, env_extra)
         for name, spec in fresh_specs.items():
-            plugin_cache.put("mockspec", venv_str, name, spec)
+            plugin_cache.put("mockspec", venv_str, name, spec, introspect_context=cache_context)
         all_specs.update(fresh_specs)
 
     for task in tasks_for_check:
@@ -398,20 +417,43 @@ def _fetch_specs(
         sys.stderr.write(f"{RULE_ID}: venv python not found at {python}, skipping\n")
         return {}
 
+    trust_project_code = _trusts_project_code(env_extra)
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     if env_extra:
         env.update(env_extra)
 
+    payload = json.dumps({"modules": module_names, "trust_project_code": trust_project_code})
     try:
-        result = subprocess.run(
-            [str(python), "-c", _SPEC_SCRIPT],
-            input=json.dumps({"modules": module_names}),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=env,
-        )
+        if trust_project_code:
+            result = subprocess.run(
+                [str(python), "-c", _SPEC_SCRIPT],
+                input=payload,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=env,
+            )
+        else:
+            with tempfile.TemporaryDirectory(prefix="apme-l059-") as isolated_dir:
+                isolated = Path(isolated_dir)
+                isolated_home = isolated / "home"
+                isolated_home.mkdir()
+                for variable in _PROJECT_PLUGIN_PATH_ENV:
+                    env.pop(variable, None)
+                env["HOME"] = str(isolated_home)
+                env["ANSIBLE_HOME"] = str(isolated_home / ".ansible")
+                env["ANSIBLE_CONFIG"] = str(isolated / "ansible.cfg")
+                Path(env["ANSIBLE_CONFIG"]).write_text("[defaults]\n", encoding="utf-8")
+                result = subprocess.run(
+                    [str(python), "-I", "-c", _SPEC_SCRIPT],
+                    input=payload,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=env,
+                    cwd=isolated,
+                )
     except subprocess.TimeoutExpired:
         sys.stderr.write(f"{RULE_ID} spec fetch timed out\n")
         return {}

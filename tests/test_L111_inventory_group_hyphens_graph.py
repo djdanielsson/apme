@@ -644,12 +644,11 @@ class TestParseYamlInventory:
         assert result == []
 
     def test_recursive_yaml_alias_inventory(self) -> None:
-        """Recursive YAML aliases are handled without RecursionError."""
+        """Recursive YAML aliases are rejected without RecursionError."""
         content = """
 all: &root
   children:
     bad-group: *root
 """
         result = _parse_yaml_inventory(content)
-        group_names = [g[0] for g in result]
-        assert group_names == ["bad-group"]
+        assert result == []

@@ -11,7 +11,7 @@ from apme_engine.graph.types import Severity, YAMLDict
 
 _TASK_TYPES = frozenset({NodeType.TASK, NodeType.HANDLER})
 
-_KEY_LINE = re.compile(r"^(\s*)([^\s#:][^:]*?)\s*:")
+_KEY_LINE = re.compile(r"^([ \t]*)([^\s#:][^:]*):")
 _SEQUENCE_ITEM = re.compile(r"^(\s*)-(?:\s+|$)")
 
 

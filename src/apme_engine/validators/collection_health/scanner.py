@@ -103,10 +103,10 @@ def _read_collection_version(collection_dir: Path) -> str:
         gf = collection_dir / galaxy_file
         if gf.is_file():
             try:
-                from ruamel.yaml import YAML
+                from apme_engine.safe_yaml import safe_load_bounded  # noqa: PLC0415
 
-                yaml = YAML()
-                data = yaml.load(gf)
+                with gf.open("rb") as stream:
+                    data = safe_load_bounded(stream)
                 return str(data.get("version", "")) if isinstance(data, dict) else ""
             except Exception:
                 pass

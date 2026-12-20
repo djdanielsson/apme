@@ -115,18 +115,19 @@ def _parse_yaml_groups(
     data: object,
     path: tuple[str, ...] = (),
     line_map: dict[str, int] | None = None,
-    visited: frozenset[int] | None = None,
+    visited: set[int] | None = None,
 ) -> Iterator[tuple[str, int]]:
     """Extract group names from YAML inventory structure.
 
     Recursively walks YAML looking for keys under 'children' at any depth.
-    Tracks active mapping identities to avoid infinite recursion on YAML aliases.
+    Tracks already-traversed mapping identities so shared aliases are visited
+    once and cycles terminate.
 
     Args:
         data: Parsed YAML data.
         path: Current path for context.
         line_map: Optional mapping of dotted paths to line numbers.
-        visited: Mapping object ids already being traversed (cycle guard).
+        visited: Mapping object ids already traversed (cycle/shared-node guard).
 
     Yields:
         tuple[str, int]: Tuples of (group_name, line_number).
@@ -134,11 +135,11 @@ def _parse_yaml_groups(
     if not isinstance(data, dict):
         return
 
-    active = visited or frozenset()
+    seen = visited if visited is not None else set()
     data_id = id(data)
-    if data_id in active:
+    if data_id in seen:
         return
-    next_visited = active | frozenset({data_id})
+    seen.add(data_id)
 
     children = data.get("children")
     if isinstance(children, dict):
@@ -152,12 +153,12 @@ def _parse_yaml_groups(
                 group,
                 (*path, "children", group_name),
                 line_map,
-                next_visited,
+                seen,
             )
 
     all_group = data.get("all")
     if isinstance(all_group, dict):
-        yield from _parse_yaml_groups(all_group, (*path, "all"), line_map, next_visited)
+        yield from _parse_yaml_groups(all_group, (*path, "all"), line_map, seen)
 
 
 def _get_yaml_line_map(content: str) -> dict[str, int]:
@@ -380,7 +381,9 @@ def _parse_yaml_inventory(content: str, source: str = "") -> list[tuple[str, int
     seen: set[str] = set()
 
     try:
-        data = yaml.safe_load(content)
+        from apme_engine.safe_yaml import safe_load_bounded
+
+        data = safe_load_bounded(content)
         line_map = _get_yaml_line_map(content)
         for group_name, line in _parse_yaml_groups(data, line_map=line_map):
             if "-" in group_name and group_name not in seen:

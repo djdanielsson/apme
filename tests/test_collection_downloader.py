@@ -535,7 +535,8 @@ class TestDownloadCollections:
         assert captured_env.get("ANSIBLE_GALAXY_SERVER_HUB_URL") == "https://hub.example.com"
         assert captured_env.get("ANSIBLE_GALAXY_SERVER_HUB_TOKEN") == "tok"
         assert captured_env.get("ANSIBLE_GALAXY_IGNORE") == "false"
-        assert "ANSIBLE_CONFIG" not in captured_env
+        assert captured_env["ANSIBLE_CONFIG"].endswith("ansible.cfg")
+        assert "ANSIBLE_GALAXY_TOKEN_PATH" not in captured_env
 
     @pytest.mark.asyncio  # type: ignore[untyped-decorator]
     async def test_uses_temp_ansible_cfg_for_non_env_safe_server_names(self, tmp_path: Path) -> None:

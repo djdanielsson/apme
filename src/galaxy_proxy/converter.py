@@ -6,10 +6,11 @@ import io
 import json
 import tarfile
 import zipfile
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
+from apme_engine.safe_yaml import safe_load_bounded
 from galaxy_proxy.collection_repository import COLLECTION_REPOSITORY_FILE, repository_label
 from galaxy_proxy.metadata import (
     galaxy_to_metadata_with_python_deps,
@@ -167,7 +168,10 @@ def _extract_tarball(tarball_data: bytes) -> tuple[dict[str, Any], dict[str, byt
                 contents[relative] = file_bytes
             elif relative == "galaxy.yml":
                 if galaxy_data is None:
-                    galaxy_data = yaml.safe_load(file_bytes)
+                    try:
+                        galaxy_data = cast(dict[str, Any], safe_load_bounded(file_bytes))
+                    except yaml.YAMLError as exc:
+                        raise ValueError("Invalid galaxy.yml collection metadata") from exc
                 contents[relative] = file_bytes
             elif basename in GALAXY_META_FILES:
                 continue

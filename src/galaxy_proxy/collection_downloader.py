@@ -195,6 +195,35 @@ def _find_tarballs(directory: Path) -> list[Path]:
     return sorted(directory.glob("*.tar.gz"))
 
 
+def _clear_galaxy_env(env: dict[str, str]) -> None:
+    """Remove ambient Galaxy server and token-path environment settings.
+
+    Args:
+        env: Mutable environment dict to sanitize.
+    """
+    for key in list(env):
+        if key in {"ANSIBLE_GALAXY_SERVER", "ANSIBLE_GALAXY_SERVER_LIST", "ANSIBLE_GALAXY_TOKEN_PATH"} or (
+            key.startswith("ANSIBLE_GALAXY_SERVER_") and key != "ANSIBLE_GALAXY_SERVER_TIMEOUT"
+        ):
+            env.pop(key, None)
+
+
+def _write_isolated_ansible_cfg(directory: Path) -> Path:
+    """Write a minimal isolated ansible.cfg that disables ambient discovery.
+
+    Args:
+        directory: Temporary directory to write the config into.
+
+    Returns:
+        Path to the isolated config file.
+    """
+    cfg_path = directory / "ansible.cfg"
+    fd = os.open(str(cfg_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write("[galaxy]\nignore_certs = false\n")
+    return cfg_path
+
+
 def _inject_galaxy_env(env: dict[str, str], servers: list[GalaxyServerConfig]) -> None:
     """Set ``ANSIBLE_GALAXY_SERVER_*`` env vars for ``ansible-galaxy``.
 
@@ -228,6 +257,7 @@ def _inject_galaxy_env(env: dict[str, str], servers: list[GalaxyServerConfig]) -
         seen.add(upper)
 
     names = [s.name.strip() for s in servers]
+    _clear_galaxy_env(env)
     env["ANSIBLE_GALAXY_SERVER_LIST"] = ",".join(names)
     for s in servers:
         prefix = f"ANSIBLE_GALAXY_SERVER_{s.name.strip().upper()}_"
@@ -454,15 +484,20 @@ async def download_collections(
         # Env vars outrank INI, so only inject when the caller did not supply
         # ansible.cfg (their galaxy.ignore_certs setting must win).
         if ansible_cfg_path is None:
-            env.setdefault("ANSIBLE_GALAXY_IGNORE", "false")
+            if servers:
+                env["ANSIBLE_GALAXY_IGNORE"] = "false"
+            else:
+                env.setdefault("ANSIBLE_GALAXY_IGNORE", "false")
         if servers:
+            if ansible_cfg_path is None:
+                temp_cfg_dir = Path(tempfile.mkdtemp(prefix="apme-galaxy-proxy-"))
+                env["ANSIBLE_CONFIG"] = str(_write_isolated_ansible_cfg(temp_cfg_dir))
             try:
                 _inject_galaxy_env(env, servers)
             except ValueError:
-                for key in list(env):
-                    if key == "ANSIBLE_GALAXY_SERVER_LIST" or key.startswith("ANSIBLE_GALAXY_SERVER_"):
-                        env.pop(key, None)
-                temp_cfg_dir = Path(tempfile.mkdtemp(prefix="apme-galaxy-proxy-"))
+                _clear_galaxy_env(env)
+                if temp_cfg_dir is None:
+                    temp_cfg_dir = Path(tempfile.mkdtemp(prefix="apme-galaxy-proxy-"))
                 env["ANSIBLE_CONFIG"] = str(write_temp_ansible_cfg(servers, temp_cfg_dir))
                 logger.info("Falling back to temp ansible.cfg for Galaxy config because server names are not env-safe")
         elif ansible_cfg_path:

@@ -177,9 +177,10 @@ def format_directory(
     results: list[FormatResult] = []
     paths: list[Path] = []
     exclude = set(exclude_patterns or [])
+    root_resolved = root.resolve()
 
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not (Path(dirpath) / d).is_symlink()]
 
         rel_dir = Path(dirpath).relative_to(root)
         if any(_matches_glob(str(rel_dir / "*"), pat) for pat in exclude):
@@ -189,6 +190,13 @@ def format_directory(
         for fname in sorted(filenames):
             fpath = Path(dirpath) / fname
             if fpath.suffix not in YAML_EXTENSIONS:
+                continue
+            if fpath.is_symlink():
+                continue
+            try:
+                if not fpath.resolve().is_relative_to(root_resolved):
+                    continue
+            except OSError:
                 continue
 
             rel = fpath.relative_to(root)

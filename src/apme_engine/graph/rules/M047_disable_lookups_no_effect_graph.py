@@ -204,7 +204,9 @@ class DisableLookupsNoEffectGraphRule(GraphRule):
                 logger.debug("Skipping unreadable inventory file: %s", inv_file)
                 continue
             try:
-                data = yaml.safe_load(content)
+                from apme_engine.safe_yaml import safe_load_bounded
+
+                data = safe_load_bounded(content)
             except yaml.YAMLError as exc:
                 logger.debug("Skipping unparseable inventory file %s: %s", inv_file, exc)
                 continue

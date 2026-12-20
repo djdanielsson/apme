@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 import jsonpickle
 
 from .models import YAMLDict, YAMLList
+from .models import _allowed_json_classes as _model_json_classes
+from .safe_json import MAX_JSON_BYTES, UnsafeJSONError, decode_allowed_json
 from .utils import (
     lock_file,
     remove_lock_file,
@@ -95,9 +97,17 @@ class Findings:
 
         Returns:
             Deserialized Findings instance.
+
+        Raises:
+            UnsafeJSONError: If the payload contains an unsafe or unexpected type.
         """
         if fpath:
-            with open(fpath) as file:
-                json_str = file.read()
-        findings: Findings = jsonpickle.decode(json_str)
-        return findings
+            with open(fpath, encoding="utf-8") as file:
+                json_str = file.read(MAX_JSON_BYTES + 1)
+        loaded = decode_allowed_json(json_str, (Findings, *_model_json_classes()))
+        if not isinstance(loaded, Findings):
+            raise UnsafeJSONError(f"Expected Findings, got {type(loaded).__name__}")
+        instance = Findings()
+        if hasattr(loaded, "__dict__"):
+            instance.__dict__.update(loaded.__dict__)
+        return instance

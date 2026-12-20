@@ -112,8 +112,10 @@ These rules require an Ansible runtime (pre-built venv with ansible-core). They 
 | L059 | Argspec validation (mock/patch-based: captures real `argument_spec`) | subprocess |
 
 L058 and L059 both check module arguments but use different extraction methods:
-- **L058** parses the module's `DOCUMENTATION` string -- safe (no code execution), fast, but may drift from actual argument_spec.
+- **L058** parses the module's `DOCUMENTATION` string -- does not import the target module, fast, but may drift from actual argument_spec.
 - **L059** patches `AnsibleModule.__init__` and calls `module.main()` to capture the runtime `argument_spec`; it checks `mutually_exclusive` and `required_together`, but does not enforce `required_if` or `required_one_of` and imports module code.
+
+By default both rules inspect only `ansible-core` built-in modules in an isolated subprocess environment. Third-party collection and project modules are skipped unless `APME_ANSIBLE_TRUST_PROJECT_CODE=true` is set for trusted content.
 
 Both can run simultaneously; each has a unique rule ID so users can enable/disable independently.
 

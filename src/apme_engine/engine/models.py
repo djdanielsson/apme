@@ -67,6 +67,7 @@ from .keyutil import (  # noqa: E402
     set_task_key,
     set_taskfile_key,
 )
+from .safe_json import MAX_JSON_BYTES, UnsafeJSONError, decode_allowed_json  # noqa: E402
 from .utils import (  # noqa: E402
     equal,
     parse_bool,
@@ -80,6 +81,21 @@ class PlaybookFormatError(Exception):
 
 class TaskFormatError(Exception):
     """Raised when task structure or format is invalid."""
+
+
+def _allowed_json_classes() -> tuple[type[object], ...]:
+    """Return engine model classes permitted in serialized JSON artifacts.
+
+    Returns:
+        All classes defined in this module (dataclasses such as
+        ``ModuleArgument`` are serialized by jsonpickle without inheriting
+        ``JSONSerializable``).
+    """
+    return tuple(
+        value
+        for value in globals().values()
+        if isinstance(value, type) and getattr(value, "__module__", "") == __name__
+    )
 
 
 class JSONSerializable:
@@ -113,9 +129,14 @@ class JSONSerializable:
         Returns:
             New instance populated from the JSON.
 
+        Raises:
+            UnsafeJSONError: If the payload uses an unsafe or unexpected type.
+
         """
         instance = cls()
-        loaded: object = jsonpickle.decode(json_str)
+        loaded = decode_allowed_json(json_str, _allowed_json_classes())
+        if not isinstance(loaded, cls):
+            raise UnsafeJSONError(f"Expected {cls.__name__}, got {type(loaded).__name__}")
         if hasattr(loaded, "__dict__"):
             instance.__dict__.update(loaded.__dict__)
         return instance
@@ -320,12 +341,22 @@ class ObjectList(JSONSerializable):
         Returns:
             ObjectList populated from the JSON.
 
+        Raises:
+            UnsafeJSONError: If a serialized item uses an unsafe or unexpected type.
+
         """
         instance = cls()
         if fpath != "":
-            json_str = Path(fpath).read_text()
+            with Path(fpath).open(encoding="utf-8") as file:
+                json_str = file.read(MAX_JSON_BYTES + 1)
+            if len(json_str) > MAX_JSON_BYTES:
+                raise UnsafeJSONError("JSON payload exceeds size limit")
         lines: list[str] = json_str.splitlines()
-        items: list[object] = [jsonpickle.decode(obj_str) for obj_str in lines]
+        allowed = _allowed_json_classes()
+        items: list[object] = [decode_allowed_json(obj_str, allowed) for obj_str in lines]
+        for obj in items:
+            if not isinstance(obj, (Object, CallObject)):
+                raise UnsafeJSONError(f"Unexpected ObjectList item type: {type(obj).__name__}")
         instance.items = [cast(Object, obj) for obj in items]
         instance._update_dict()
         return instance

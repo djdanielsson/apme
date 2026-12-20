@@ -157,9 +157,25 @@ _TRUST_PROJECT_CODE_ENV = "APME_ANSIBLE_TRUST_PROJECT_CODE"
 _PROJECT_PLUGIN_PATH_ENV = (
     "ANSIBLE_COLLECTIONS_PATH",
     "ANSIBLE_COLLECTIONS_PATHS",
+    "ANSIBLE_COLLECTIONS_SCAN_SYS_PATH",
     "ANSIBLE_LIBRARY",
     "ANSIBLE_ACTION_PLUGINS",
-    "ANSIBLE_COLLECTIONS_SCAN_SYS_PATH",
+    "ANSIBLE_DOC_FRAGMENT_PLUGINS",
+    "ANSIBLE_MODULE_UTILS",
+    "ANSIBLE_ROLES_PATH",
+    "ANSIBLE_FILTER_PLUGINS",
+    "ANSIBLE_LOOKUP_PLUGINS",
+    "ANSIBLE_VARS_PLUGINS",
+    "ANSIBLE_CALLBACK_PLUGINS",
+    "ANSIBLE_CONNECTION_PLUGINS",
+    "ANSIBLE_INVENTORY_PLUGINS",
+    "ANSIBLE_CACHE_PLUGINS",
+    "ANSIBLE_STRATEGY_PLUGINS",
+    "ANSIBLE_TEST_PLUGINS",
+    "ANSIBLE_TERMINAL_PLUGINS",
+    "ANSIBLE_CLICONF_PLUGINS",
+    "ANSIBLE_NETCONF_PLUGINS",
+    "ANSIBLE_HTTPAPI_PLUGINS",
 )
 
 
@@ -267,7 +283,7 @@ def _run_introspection(
                 env["ANSIBLE_CONFIG"] = str(isolated_path / "ansible.cfg")
                 Path(env["ANSIBLE_CONFIG"]).write_text("[defaults]\n", encoding="utf-8")
                 result = subprocess.run(
-                    [str(python), "-c", _SCRIPT],
+                    [str(python), "-I", "-c", _SCRIPT],
                     input=json.dumps(payload),
                     capture_output=True,
                     text=True,

@@ -5,6 +5,8 @@ import re
 
 import yaml
 
+from apme_engine.safe_yaml import safe_load_bounded
+
 from .models import YAMLDict
 
 valid_playbook_re = re.compile(r"^\s*?-?\s*?(?:hosts|include|import_playbook):\s*?.*?$")
@@ -164,7 +166,7 @@ def _load_first_ruleset_from_lines(lines: list[str]) -> YAMLDict | None:
         The first mapping when the document is a non-empty list, else None.
     """
     try:
-        data = yaml.safe_load("".join(lines))
+        data = safe_load_bounded("".join(lines))
     except yaml.YAMLError:
         return None
     if isinstance(data, list) and data and isinstance(data[0], dict):

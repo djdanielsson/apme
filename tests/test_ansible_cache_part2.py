@@ -177,7 +177,7 @@ class TestL058CachedRun:
 
         fresh_cache = PluginCache()
         spec = {"options": {"data": {"type": "str"}}}
-        fresh_cache.put("docspec", str(venv), "community.general.ping", spec)
+        fresh_cache.put("docspec", str(venv), "community.general.ping", spec, introspect_context="untrusted")
 
         task_nodes: list[dict[str, object]] = [
             {
@@ -225,7 +225,7 @@ class TestL059CachedRun:
             "mutually_exclusive": [],
             "required_together": [],
         }
-        fresh_cache.put("mockspec", str(venv), "community.general.ping", spec)
+        fresh_cache.put("mockspec", str(venv), "community.general.ping", spec, introspect_context="untrusted")
 
         task_nodes: list[dict[str, object]] = [
             {

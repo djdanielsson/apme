@@ -52,7 +52,7 @@ def run_format(args: argparse.Namespace) -> None:
             session_id=session_id,
             exclude_patterns=getattr(args, "exclude", None),
         )
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         sys.stderr.write(f"{e}\n")
         sys.exit(EXIT_ERROR)
 
@@ -60,7 +60,7 @@ def run_format(args: argparse.Namespace) -> None:
     stub = engine_pb2_grpc.EngineStub(channel)  # type: ignore[no-untyped-call]
     try:
         resp = stub.FormatStream(chunks, timeout=120)
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         # Chunks stream lazily from disk; a deletion race between target
         # pre-validation and the upload walk surfaces here, not at
         # yield_scan_chunks() call time.

@@ -278,14 +278,14 @@ class PluginCache:
             store: Which cache store to query.
             venv_root: Venv root path.
             plugin_name: Module FQCN or short-form name.
-            introspect_context: Context suffix for the introspect store only.
+            introspect_context: Context suffix for cache isolation.
 
         Returns:
             Cached result or ``None`` on miss.
         """
         with self._lock:
-            context_suffix = introspect_context if store == "introspect" else ""
-            key = self._make_key(venv_root, plugin_name, context_suffix=context_suffix or "")
+            context_suffix = introspect_context or ""
+            key = self._make_key(venv_root, plugin_name, context_suffix=context_suffix)
             if key is None:
                 self._misses[store] += 1
                 return None
@@ -320,19 +320,19 @@ class PluginCache:
             plugin_name: Module name as provided to the subprocess.
             result: Subprocess result to cache.
             resolved_fqcn: Resolved FQCN if different from plugin_name.
-            introspect_context: Context suffix for the introspect store only.
+            introspect_context: Context suffix for cache isolation.
         """
         with self._lock:
             lru = self._stores[store]
-            context_suffix = introspect_context if store == "introspect" else ""
+            context_suffix = introspect_context or ""
 
-            key = self._make_key(venv_root, plugin_name, context_suffix=context_suffix or "")
+            key = self._make_key(venv_root, plugin_name, context_suffix=context_suffix)
             if key is not None:
                 lru[key] = result
                 lru.move_to_end(key)
 
             if resolved_fqcn and resolved_fqcn != plugin_name:
-                fqcn_key = self._make_key(venv_root, resolved_fqcn, context_suffix=context_suffix or "")
+                fqcn_key = self._make_key(venv_root, resolved_fqcn, context_suffix=context_suffix)
                 if fqcn_key is not None:
                     lru[fqcn_key] = result
                     lru.move_to_end(fqcn_key)
@@ -354,7 +354,7 @@ class PluginCache:
             store: Which cache store to query.
             venv_root: Venv root path.
             modules: Module names to check.
-            introspect_context: Context suffix for the introspect store only.
+            introspect_context: Context suffix for cache isolation.
 
         Returns:
             ``(cached_results, uncached_modules)`` where cached_results maps

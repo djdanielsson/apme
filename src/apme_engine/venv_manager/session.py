@@ -45,12 +45,14 @@ from dataclasses import asdict, dataclass, field
 from functools import partial
 from itertools import batched
 from pathlib import Path
+from typing import cast
 
 import httpx
 import yaml
 
 from apme_engine.config_env import get_env_int
 from apme_engine.licensing import join_licenses, license_from_collection_files, resolve_license
+from apme_engine.safe_yaml import safe_load_bounded
 from apme_engine.venv_manager.venv_collections import (
     _SAFE_VERSION_RE,
     LocalCollectionWheel,
@@ -814,12 +816,24 @@ def _validate_installed_collection_identities(venv_dir: Path, specs: list[str]) 
         manifest = collection / "MANIFEST.json"
         galaxy = collection / "galaxy.yml"
         if manifest.is_file():
-            metadata = json.loads(manifest.read_bytes()).get("collection_info", {})
+            try:
+                manifest_data = json.loads(manifest.read_bytes())
+                info = manifest_data.get("collection_info") if isinstance(manifest_data, dict) else None
+                metadata = info if isinstance(info, dict) else {}
+            except (json.JSONDecodeError, OSError):
+                metadata = {}
         elif galaxy.is_file():
-            metadata = yaml.safe_load(galaxy.read_bytes())
+            try:
+                with galaxy.open("rb") as stream:
+                    loaded_metadata = safe_load_bounded(stream)
+                metadata = loaded_metadata if isinstance(loaded_metadata, dict) else {}
+            except (OSError, yaml.YAMLError):
+                metadata = {}
         else:
             continue
-        expected.update(metadata.get("dependencies") or {})
+        dependencies = metadata.get("dependencies")
+        if isinstance(dependencies, Mapping):
+            expected.update(dependencies)
 
     for fqcn in sorted(expected):
         owner = installed.get(fqcn_to_python(fqcn))
@@ -1017,7 +1031,9 @@ def _read_collection_metadata(coll_dir: Path, namespace: str) -> tuple[str, str]
     manifest_file = coll_dir / "MANIFEST.json"
     if manifest_file.is_file():
         try:
-            info = json.loads(manifest_file.read_text()).get("collection_info", {})
+            manifest_data = json.loads(manifest_file.read_text())
+            raw_info = manifest_data.get("collection_info") if isinstance(manifest_data, dict) else None
+            info = raw_info if isinstance(raw_info, dict) else {}
             license_val = _collection_license(info, coll_dir)
             supplier = _metadata_text(info.get("authors")) or _metadata_text(info.get("namespace"), namespace)
             return (license_val, supplier)
@@ -1032,7 +1048,9 @@ def _read_collection_metadata(coll_dir: Path, namespace: str) -> tuple[str, str]
             pass
         else:
             try:
-                galaxy = yaml.safe_load(galaxy_file.read_text()) or {}
+                with galaxy_file.open("rb") as stream:
+                    loaded = safe_load_bounded(stream)
+                galaxy = cast(Mapping[str, object], loaded) if isinstance(loaded, dict) else {}
                 license_val = _collection_license(galaxy, coll_dir)
                 supplier = _metadata_text(galaxy.get("authors")) or _metadata_text(galaxy.get("namespace"), namespace)
                 return (license_val, supplier)

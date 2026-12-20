@@ -554,7 +554,61 @@ async def test_path_traversal_rejected() -> None:
         _sanitize_path("../../etc/passwd")
 
     assert _sanitize_path("roles/tasks/main.yml") == "roles/tasks/main.yml"
-    assert _sanitize_path("/absolute/path.yml") == "absolute/path.yml"
+    with pytest.raises(ValueError, match="traversal"):
+        _sanitize_path("/absolute/path.yml")
+    with pytest.raises(ValueError, match="traversal"):
+        _sanitize_path("//etc/passwd")
+
+
+@pytest.mark.asyncio  # type: ignore[untyped-decorator]
+async def test_upload_rejects_excessive_file_size(tmp_path: Path) -> None:
+    """WebSocket uploads enforce per-file limits before writing to disk.
+
+    Args:
+        tmp_path: Temporary directory targeted by the upload.
+    """
+    from apme_gateway import session_client
+
+    ws = MockWebSocket(
+        [
+            {
+                "type": "file",
+                "path": "a.yml",
+                "content": base64.b64encode(b"12345").decode(),
+            },
+            {"type": "files_done"},
+        ]
+    )
+    with (
+        patch.object(session_client, "_MAX_UPLOAD_FILE_BYTES", 4),
+        pytest.raises(ValueError, match="per-file"),
+    ):
+        await session_client._collect_uploads(ws, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.asyncio  # type: ignore[untyped-decorator]
+async def test_upload_rejects_excessive_file_count(tmp_path: Path) -> None:
+    """WebSocket uploads enforce the aggregate file-count limit.
+
+    Args:
+        tmp_path: Temporary directory targeted by the upload.
+    """
+    from apme_gateway import session_client
+
+    ws = MockWebSocket(
+        [
+            {"type": "file", "path": "a.yml", "content": base64.b64encode(b"a").decode()},
+            {"type": "file", "path": "b.yml", "content": base64.b64encode(b"b").decode()},
+            {"type": "files_done"},
+        ]
+    )
+    with (
+        patch.object(session_client, "_MAX_UPLOAD_FILES", 1),
+        pytest.raises(ValueError, match="file limit"),
+    ):
+        await session_client._collect_uploads(ws, tmp_path)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["a.yml"]
 
 
 @pytest.mark.asyncio  # type: ignore[untyped-decorator]

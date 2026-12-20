@@ -214,6 +214,16 @@ def _ansible_context_files(files: Mapping[str, bytes]) -> list[File]:
     ):
         add_roots(os.environ.get(env_name, ""))
 
+    def _in_configured_root(path: str) -> bool:
+        if "." in plugin_roots:
+            return True
+        prefix = ""
+        for part in path.split("/"):
+            prefix = f"{prefix}/{part}" if prefix else part
+            if prefix in plugin_roots:
+                return True
+        return False
+
     selected: list[File] = []
     for path, content in files.items():
         parsed = PurePosixPath(path)
@@ -230,9 +240,7 @@ def _ansible_context_files(files: Mapping[str, bytes]) -> list[File]:
             part == "roles" and len(parts) > index + 2 and parts[index + 2] in _ANSIBLE_PLUGIN_DIR_NAMES
             for index, part in enumerate(parts)
         )
-        in_configured_root = any(
-            root == "." or path == root or path.startswith(root.rstrip("/") + "/") for root in plugin_roots
-        )
+        in_configured_root = _in_configured_root(path)
         is_plugin_source = parsed.suffix == ".py" and (
             in_collection_plugins or in_role_plugin_dir or in_configured_root
         )
@@ -269,6 +277,7 @@ def _write_session_galaxy_cfg(
     )
 
     seen_names: set[str] = set()
+    next_suffix: dict[str, int] = {}
     configs: list[GalaxyServerConfig] = []
     for i, s in enumerate(galaxy_servers):
         url = (s.url or "").strip()
@@ -276,10 +285,12 @@ def _write_session_galaxy_cfg(
             continue
         base_name = s.name or f"server_{i}"
         name = base_name
-        suffix = 1
-        while name in seen_names:
+        if name in seen_names:
+            suffix = next_suffix.get(base_name, 1)
+            while f"{base_name}_{suffix}" in seen_names:
+                suffix += 1
             name = f"{base_name}_{suffix}"
-            suffix += 1
+            next_suffix[base_name] = suffix + 1
         seen_names.add(name)
         configs.append(
             GalaxyServerConfig(

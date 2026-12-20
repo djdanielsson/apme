@@ -28,6 +28,7 @@ import pytest
 LOGGER = logging.getLogger(__name__)
 
 _ENV_KEYS = (
+    "APME_ANSIBLE_TRUST_PROJECT_CODE",
     "APME_DATA_DIR",
     "APME_ENGINE_ADDRESS",
     "APME_GALAXY_PROXY_URL",
@@ -145,6 +146,9 @@ def _start_infrastructure() -> None:
     original_env = {k: os.environ.get(k) for k in _ENV_KEYS}
     data_dir = tempfile.mkdtemp(prefix="apme-integration-")
     os.environ["APME_PROXY_ADMIN_TOKEN"] = "integration-proxy-admin-token"
+    # Integration fixtures are trusted test content; keep L058/L059 enabled for
+    # the installed ansible.posix collection they intentionally exercise.
+    os.environ["APME_ANSIBLE_TRUST_PROJECT_CODE"] = "true"
 
     proxy_port = _free_port()
     proxy_stderr = Path(data_dir) / "proxy_stderr.log"

@@ -475,7 +475,7 @@ def _discover_collection_specs(files: Sequence[File]) -> tuple[list[str], list[s
     Returns:
         Tuple of (deduplicated collection specifiers, matched file paths).
     """
-    import yaml
+    from apme_engine.safe_yaml import safe_load_bounded
 
     specs: dict[str, str] = {}
     found_paths: list[str] = []
@@ -485,7 +485,7 @@ def _discover_collection_specs(files: Sequence[File]) -> tuple[list[str], list[s
             continue
         found_paths.append(norm)
         try:
-            data = yaml.safe_load(f.content.decode("utf-8"))
+            data = safe_load_bounded(f.content)
         except Exception:
             continue
         if not isinstance(data, dict):
@@ -521,12 +521,13 @@ def _has_git_collection_requirements(files: Sequence[File]) -> bool:
     import yaml
 
     from apme_engine.git_requirements import git_entries
+    from apme_engine.safe_yaml import safe_load_bounded
 
     for file in files:
         if file.path.replace("\\", "/").lstrip("/") not in _REQUIREMENTS_PATHS:
             continue
         try:
-            data = yaml.safe_load(file.content.decode("utf-8"))
+            data = safe_load_bounded(file.content)
         except (UnicodeDecodeError, yaml.YAMLError):
             continue
         if any(kind == "collections" for kind, _ in git_entries(data)):

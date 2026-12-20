@@ -8,6 +8,7 @@ from typing import cast
 import yaml
 
 from apme_engine.graph.types import YAMLDict
+from apme_engine.safe_yaml import safe_load_bounded
 
 _META_MAIN_KEYS = frozenset(
     {
@@ -88,7 +89,7 @@ def load_standalone_argument_specs(role_path: str) -> YAMLDict | None:
             continue
         try:
             with open(path) as file:
-                data = yaml.safe_load(file)
+                data = safe_load_bounded(file)
         except (OSError, yaml.YAMLError):
             return None
         return extract_argument_specs_from_standalone_yaml(data)

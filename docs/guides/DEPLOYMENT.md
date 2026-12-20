@@ -166,6 +166,7 @@ Proxy, Gateway HTTP, Gateway Reporting gRPC) plus optional validators
 | `APME_ABBENAY_TOKEN` | — | Consumer token for Abbenay authentication. Must match a token in Abbenay's `config.yaml`. |
 | `APME_AI_MODEL` | — | Default AI model ID (e.g., `anthropic/claude-sonnet-4`). Overridden by UI Settings or CLI `--model`. |
 | `APME_RULE_AUTHORITY` | `true` | Set to `true` on exactly one Engine in multi-pod deployments. Only the authority registers the rule catalog to the Gateway (ADR-041). |
+| `APME_ANSIBLE_TRUST_PROJECT_CODE` | `false` | Engine-side static module-doc mode vs trusted `ansible-doc` execution; set the same value on the Engine and Ansible validator containers when trusted content requires it. |
 
 If a validator address is unset, that validator is skipped during fan-out. If Abbenay is unreachable, AI remediation is skipped (Tier 1 deterministic fixes still run).
 
@@ -191,6 +192,7 @@ proxy gRPC requests to it.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APME_ANSIBLE_VALIDATOR_LISTEN` | `0.0.0.0:50053` | gRPC listen address |
+| `APME_ANSIBLE_TRUST_PROJECT_CODE` | `false` | Allow project/collection code loading and `ansible-doc` execution in Engine and Ansible rules (L037, L057-L059, M001-M004/M048); enable only for trusted content |
 
 #### Collection Health
 
